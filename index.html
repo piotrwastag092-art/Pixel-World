@@ -6,12 +6,13 @@
   <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
   <meta name="theme-color" content="#081326">
   <meta name="description" content="Pixel World — żywy świat, który możesz tworzyć i kształtować.">
-  <title>PIXEL WORLD — God Simulator 1.1</title>
+  <title>PIXEL WORLD — God Simulator 1.2</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Nunito:wght@400;600;700;800;900&family=Press+Start+2P&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="style.css">
   <link rel="stylesheet" href="graphics-theme.css">
+  <link rel="stylesheet" href="civilization-theme.css">
 </head>
 <body>
 <main id="app">
@@ -59,9 +60,12 @@
     <div class="tool-group-label">BOSKIE KATAKLIZMY</div>
     <div class="tool-grid">
       <button class="tool power" data-tool="fire"><span>🔥</span><small>Ogień</small></button>
-      <button class="tool power" data-tool="lightning"><span>⚡</span><small>piorun</small></button>
+      <button class="tool power" data-tool="lightning"><span>⚡</span><small>Piorun</small></button>
       <button class="tool power" data-tool="bomb"><span>💥</span><small>Wybuch</small></button>
       <button class="tool power" data-tool="heal"><span>💚</span><small>Uzdrowienie</small></button>
+      <button class="tool power" data-tool="meteor"><span>☄️</span><small>Meteoryt</small></button>
+      <button class="tool power" data-tool="tornado"><span>🌪️</span><small>Tornado</small></button>
+      <button class="tool power" data-tool="plague"><span>🦠</span><small>Zaraza</small></button>
     </div>
     <div class="brush-row"><label for="brushSize">Rozmiar pędzla</label><b id="brushValue">1</b><input id="brushSize" type="range" min="1" max="7" value="1"></div>
     <button id="randomWorld" class="wide-btn">✨ Generuj nowy świat</button>
@@ -80,6 +84,8 @@
       <div class="nature-row"><span>🕒</span><div><b id="clockLabel">08:00</b><small id="yearLabel">Rok 1</small></div></div>
       <div class="metric"><span>Szczęście</span><b id="happiness">100%</b></div>
     </section>
+    <section class="panel kingdom-panel"><div class="panel-heading">👑 KRÓLESTWA</div><div id="kingdomList" class="kingdom-list"><div class="event-empty">Brak królestw.</div></div></section>
+    <section class="panel event-panel"><div class="panel-heading">📜 KRONIKA ŚWIATA</div><div id="eventLog" class="event-log"><div class="event-empty">Świat czeka na pierwsze wydarzenia.</div></div></section>
     <section class="panel selected-panel"><div class="panel-heading">🔎 SZCZEGÓŁY</div><div id="selectedInfo">Wybierz pole lub istotę na mapie.</div></section>
     <section class="panel legend-panel"><div class="panel-heading">🎮 STEROWANIE</div><small>PPM / spacja + przeciągnij — przesuwanie</small><small>Kółko myszy — zoom</small><small>LPM — użyj wybranej mocy</small><small>Ctrl + Z — cofnij</small></section>
   </aside>
@@ -94,11 +100,13 @@
   <div id="toast" class="toast"></div>
 </main>
 
-<div id="welcome" class="overlay"><section class="welcome-card panel"><div class="welcome-logo">🌍 PIXEL <strong>WORLD</strong></div><div class="welcome-tag">TWÓJ ŚWIAT. TWOJE ZASADY.</div><h1>Witaj, Stwórco!</h1><p>Stwórz własny świat, zaludnij go, obserwuj rozwój cywilizacji albo sprowadź na niego chaos. Tutaj to Ty ustalasz zasady.</p><label for="newWorldName">Nazwa świata</label><input id="newWorldName" maxlength="28" value="Kraina Piotrka"><div class="welcome-buttons"><button id="createWorldBtn" class="primary-btn">🌱 Stwórz nowy świat</button><button id="continueBtn" class="secondary-btn">📂 Wczytaj zapis</button></div><small>Pixel World — wersja 1.0 · fundament symulatora</small></section></div>
+<div id="welcome" class="overlay"><section class="welcome-card panel"><div class="welcome-logo">🌍 PIXEL <strong>WORLD</strong></div><div class="welcome-tag">TWÓJ ŚWIAT. TWOJE ZASADY.</div><h1>Witaj, Stwórco!</h1><p>Stwórz własny świat, zaludnij go, obserwuj rozwój cywilizacji albo sprowadź na niego chaos. Tutaj to Ty ustalasz zasady.</p><label for="newWorldName">Nazwa świata</label><input id="newWorldName" maxlength="28" value="Kraina Piotrka"><div class="welcome-buttons"><button id="createWorldBtn" class="primary-btn">🌱 Stwórz nowy świat</button><button id="continueBtn" class="secondary-btn">📂 Wczytaj zapis</button></div><small>Pixel World — wersja 1.2 · Living Kingdoms</small></section></div>
 
 <div id="settingsModal" class="overlay hidden"><section class="settings-card panel"><button class="modal-x" id="closeSettings">×</button><h2>⚙️ USTAWIENIA ŚWIATA</h2><label for="simSpeed">Prędkość symulacji</label><select id="simSpeed"><option value="1">Normalna · x1</option><option value="2">Szybka · x2</option><option value="4">Bardzo szybka · x4</option><option value="8">Ekspresowa · x8</option></select><label for="showGrid">Siatka pól</label><select id="showGrid"><option value="false">Wyłączona</option><option value="true">Włączona</option></select><label for="worldSize">Rozmiar generowanego świata</label><select id="worldSize"><option value="80">Mały · 80 × 60</option><option value="110" selected>Średni · 110 × 80</option><option value="150">Duży · 150 × 100</option></select><button id="applySettings" class="primary-btn">Zapisz ustawienia</button></section></div>
 <input id="importFile" type="file" accept="application/json" hidden>
 <script src="graphics.js"></script>
+<script src="world-overlay.js"></script>
+<script src="life-systems.js"></script>
 <script src="game.js"></script>
 </body>
 </html>
