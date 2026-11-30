@@ -1,167 +1,102 @@
+
 <!doctype html>
 <html lang="pl">
 <head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="theme-color" content="#07152f">
-<title>PIXEL WORLD — Stwórz, zarządzaj, odkrywaj</title>
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Nunito:wght@400;600;700;800;900&family=Press+Start+2P&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css">
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+  <meta name="theme-color" content="#081326">
+  <meta name="description" content="Pixel World — żywy świat, który możesz tworzyć i kształtować.">
+  <title>PIXEL WORLD — God Simulator</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Nunito:wght@400;600;700;800;900&family=Press+Start+2P&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="style.css">
 </head>
 <body>
-<main id="gameScreen" class="game-screen">
-  <canvas id="worldCanvas" aria-label="Izometryczny świat Pixel World"></canvas>
+<main id="app">
+  <canvas id="world" aria-label="Świat Pixel World"></canvas>
   <header class="topbar">
-    <div class="brand">
-      <div class="globe">🌍</div>
-      <div class="brand-type">
-        <b>PIXEL</b>
-        <strong>WORLD</strong>
-        <small>STWÓRZ ✦ ZARZĄDZAJ ✦ ODKRYWAJ</small>
-      </div>
+    <div class="brand"><div class="brand-globe">🌍</div><div><div class="brand-pixel">PIXEL</div><div class="brand-world">WORLD</div><small>GOD SIMULATOR</small></div></div>
+    <div class="top-stats">
+      <div class="stat-chip"><span>🪙</span><b id="gold">1 000</b></div>
+      <div class="stat-chip"><span>🌲</span><b id="wood">250</b></div>
+      <div class="stat-chip"><span>👥</span><b id="population">0</b></div>
+      <div class="stat-chip"><span>🏰</span><b id="kingdoms">0</b></div>
     </div>
-    <div class="resources">
-      <div class="resource"><span>🪙</span><b id="coins">1 000</b><button data-resource="coins">+</button></div>
-      <div class="resource"><span>🪵</span><b id="wood">500</b><button data-resource="wood">+</button></div>
-      <div class="resource"><span>💎</span><b id="gems">100</b><button data-resource="gems">+</button></div>
-      <div class="resource"><span>👥</span><b id="population">12</b></div>
-      <div class="resource"><span>🙂</span><b id="happiness">98%</b></div>
-    </div>
-    <div class="top-right">
-      <div class="weather-chip">
-        <span id="weatherIcon">☀️</span>
-        <div><b id="temperature">24°C</b><small id="worldDay">Dzień 1 · 08:00</small></div>
-      </div>
-      <button id="settingsBtn" class="gear">⚙</button>
-    </div>
+    <div class="top-right"><div class="time-chip"><span id="weatherIcon">☀️</span><div><b id="temperature">24°C</b><small id="dateLabel">Dzień 1 · 08:00</small></div></div><button id="settingsBtn" class="icon-btn" title="Ustawienia">⚙</button></div>
   </header>
 
-  <aside class="left-panel glass-panel">
-    <h2>⚒ Narzędzia</h2>
-    <button class="tool active" data-tool="grass"><span>🟩</span>Teren</button>
-    <button class="tool" data-tool="water"><span>💧</span>Woda</button>
-    <button class="tool" data-tool="tree"><span>🌳</span>Roślinność</button>
-    <button class="tool" data-tool="house"><span>🏠</span>Budynki</button>
-    <button class="tool" data-tool="path"><span>🛤️</span>Drogi</button>
-    <button class="tool" data-tool="decoration"><span>🪑</span>Dekoracje</button>
-    <button class="tool" data-tool="cow"><span>🐄</span>Zwierzęta</button>
-    <button class="tool" data-tool="person"><span>🧑</span>Mieszkańcy</button>
-    <div class="tool-divider"></div>
-    <h3>Szybki wybór</h3>
-    <div class="mini-tools">
-      <button class="tool" data-tool="sand">🏖️ Piasek</button>
-      <button class="tool" data-tool="mountain">⛰️ Góry</button>
-      <button class="tool" data-tool="farm">🌾 Farma</button>
-      <button class="tool" data-tool="erase">🧹 Usuń</button>
+  <aside class="toolbox panel">
+    <div class="panel-heading"><span>✦</span> MOCE ŚWIATA</div>
+    <div class="tool-group-label">TEREN</div>
+    <div class="tool-grid">
+      <button class="tool active" data-tool="grass"><span>🟩</span><small>Trawa</small></button>
+      <button class="tool" data-tool="water"><span>🌊</span><small>Woda</small></button>
+      <button class="tool" data-tool="sand"><span>🏜️</span><small>Piasek</small></button>
+      <button class="tool" data-tool="forest"><span>🌲</span><small>Las</small></button>
+      <button class="tool" data-tool="mountain"><span>⛰️</span><small>Góry</small></button>
+      <button class="tool" data-tool="snow"><span>❄️</span><small>Śnieg</small></button>
     </div>
+    <div class="tool-group-label">ŻYCIE</div>
+    <div class="tool-grid">
+      <button class="tool" data-tool="human"><span>🧑</span><small>Człowiek</small></button>
+      <button class="tool" data-tool="cow"><span>🐄</span><small>Krowa</small></button>
+      <button class="tool" data-tool="sheep"><span>🐑</span><small>Owca</small></button>
+      <button class="tool" data-tool="wolf"><span>🐺</span><small>Wilk</small></button>
+      <button class="tool" data-tool="rabbit"><span>🐇</span><small>Królik</small></button>
+      <button class="tool" data-tool="tree"><span>🌳</span><small>Drzewo</small></button>
+    </div>
+    <div class="tool-group-label">CYWILIZACJA</div>
+    <div class="tool-grid">
+      <button class="tool" data-tool="house"><span>🏠</span><small>Dom</small></button>
+      <button class="tool" data-tool="village"><span>🏘️</span><small>Wioska</small></button>
+      <button class="tool" data-tool="castle"><span>🏰</span><small>Zamek</small></button>
+      <button class="tool" data-tool="farm"><span>🌾</span><small>Farma</small></button>
+      <button class="tool" data-tool="road"><span>🛤️</span><small>Droga</small></button>
+      <button class="tool" data-tool="erase"><span>🧹</span><small>Gumka</small></button>
+    </div>
+    <div class="tool-group-label">BOSKIE KATAKLIZMY</div>
+    <div class="tool-grid">
+      <button class="tool power" data-tool="fire"><span>🔥</span><small>Ogień</small></button>
+      <button class="tool power" data-tool="lightning"><span>⚡</span><small piorun</small></button>
+      <button class="tool power" data-tool="bomb"><span>💥</span><small>Wybuch</small></button>
+      <button class="tool power" data-tool="heal"><span>💚</span><small>Uzdrowienie</small></button>
+    </div>
+    <div class="brush-row"><label for="brushSize">Rozmiar pędzla</label><b id="brushValue">1</b><input id="brushSize" type="range" min="1" max="7" value="1"></div>
+    <button id="randomWorld" class="wide-btn">✨ Generuj nowy świat</button>
   </aside>
 
-  <aside class="right-panel">
-    <section class="glass-panel city-panel">
-      <h2>🏠 Twoje miasto</h2>
-      <div class="stat"><span>👥 Mieszkańcy</span><b id="statPeople">12</b></div>
-      <div class="stat"><span>🏘 Budynki</span><b id="statBuildings">8</b></div>
-      <div class="stat"><span>🌳 Drzewa</span><b id="statTrees">34</b></div>
-      <div class="stat"><span>🐄 Zwierzęta</span><b id="statAnimals">6</b></div>
-      <div class="stat"><span>🌾 Produkcja</span><b id="production">+120/d</b></div>
-      <div class="stat"><span>🪙 Dochód</span><b id="income">250</b></div>
+  <aside class="right-rail">
+    <section class="panel info-panel"><div class="panel-heading">🌎 TWÓJ ŚWIAT</div>
+      <div class="metric"><span>👥 Istoty</span><b id="creaturesStat">0</b></div>
+      <div class="metric"><span>🏘️ Osady</span><b id="villagesStat">0</b></div>
+      <div class="metric"><span>🌳 Drzewa</span><b id="treesStat">0</b></div>
+      <div class="metric"><span>🐾 Zwierzęta</span><b id="animalsStat">0</b></div>
+      <div class="metric"><span>🌊 Woda</span><b id="waterStat">0%</b></div>
     </section>
-    <section class="glass-panel season-panel">
-      <h2>🌤 Pogoda i pora roku</h2>
-      <div class="season-line"><span id="weatherBig">☀️</span><div><b id="weather">Słonecznie</b><small id="temperature2">24°C</small></div></div>
-      <div class="season-line"><span>🌿</span><div><b id="season">Lato</b><small id="dayCount">Dzień 1</small></div></div>
+    <section class="panel info-panel"><div class="panel-heading">🌤️ NATURA</div>
+      <div class="nature-row"><span id="seasonIcon">☀️</span><div><b id="season">Lato</b><small id="weather">Słonecznie</small></div></div>
+      <div class="nature-row"><span>🕒</span><div><b id="clockLabel">08:00</b><small id="yearLabel">Rok 1</small></div></div>
+      <div class="metric"><span>Szczęście</span><b id="happiness">100%</b></div>
     </section>
-    <section class="glass-panel selected-panel">
-      <h2>🔎 Wybrane pole</h2>
-      <div id="selectedInfo">Kliknij pole na mapie, aby zobaczyć szczegóły.</div>
-    </section>
+    <section class="panel selected-panel"><div class="panel-heading">🔎 SZCZEGÓŁY</div><div id="selectedInfo">Wybierz pole lub istotę na mapie.</div></section>
+    <section class="panel legend-panel"><div class="panel-heading">🎮 STEROWANIE</div><small>PPM / spacja + przeciągnij — przesuwanie</small><small>Kółko myszy — zoom</small><small>LPM — użyj wybranej mocy</small><small>Ctrl + Z — cofnij</small></section>
   </aside>
 
-  <div class="minimap-frame">
-    <div class="mini-title">🗺 MAPA ŚWIATA</div>
-    <canvas id="miniMap" width="220" height="150"></canvas>
-    <div class="mini-controls">
-      <button id="zoomIn">＋</button>
-      <button id="zoomOut">−</button>
-      <button id="centerMap">⌖</button>
-    </div>
-  </div>
+  <div class="minimap panel"><div class="mini-head">🗺️ MAPA ŚWIATA <span id="mapCoords">0, 0</span></div><canvas id="miniMap" width="240" height="150"></canvas><div class="mini-actions"><button id="zoomOut">−</button><button id="zoomIn">+</button><button id="centerMap">⌖</button></div></div>
 
-  <div class="bottom-tools">
-    <button class="quick-tool" data-tool="tree"><span>🌳</span><b>Sadź</b></button>
-    <button class="quick-tool" data-tool="house"><span>🏠</span><b>Buduj</b></button>
-    <button class="quick-tool" data-tool="path"><span>🛤️</span><b>Twórz drogi</b></button>
-    <button class="quick-tool" data-tool="grass"><span>🎨</span><b>Maluj</b></button>
-    <button class="quick-tool" data-tool="mountain"><span>⛏️</span><b>Kop</b></button>
-    <button class="quick-tool" data-tool="farm"><span>🌾</span><b>Uprawiaj</b></button>
-    <button class="quick-tool" data-tool="cow"><span>🐾</span><b>Zwierzęta</b></button>
-    <button class="quick-tool" data-tool="person"><span>👨‍👩‍👧</span><b>Mieszkańcy</b></button>
-    <button id="missionsBtn" class="quick-tool"><span>⭐</span><b>Misje</b></button>
-    <button id="achievementsBtn" class="quick-tool"><span>🏆</span><b>Osiągnięcia</b></button>
-  </div>
-
-  <div class="bottom-status">
-    <span class="live-dot"></span>
-    <b id="worldName">Kraina Piotrka</b>
-    <span class="world-tag">ŻYWY ŚWIAT</span>
-    <div class="status-actions">
-      <button id="undoBtn">↶</button>
-      <button id="redoBtn">↷</button>
-      <button id="pauseBtn">Ⅱ Pauza</button>
-      <button id="speedBtn">» x1</button>
-      <button id="saveBtn">💾 Zapisz</button>
-      <button id="exitBtn">↻ Nowy świat</button>
-    </div>
-  </div>
-  <div id="notification" class="notification"></div>
+  <nav class="bottom-bar panel">
+    <div class="world-state"><span class="live-dot" id="liveDot"></span><div><b id="worldName">Nowy Świat</b><small id="worldStatus">Świat symuluje życie</small></div></div>
+    <div class="time-controls"><button id="pauseBtn">Ⅱ</button><button id="speedBtn">▶ x1</button><button id="stepBtn" title="Przesuń czas o godzinę">+1h</button></div>
+    <div class="bottom-actions"><button id="undoBtn" title="Cofnij">↶</button><button id="redoBtn" title="Ponów">↷</button><button id="saveBtn">💾 Zapisz</button><button id="loadBtn">📂 Wczytaj</button><button id="exportBtn">⬇ Eksport</button></div>
+  </nav>
+  <div id="toast" class="toast"></div>
 </main>
 
-<div id="tutorialOverlay" class="modal-overlay">
-  <div class="tutorial-card">
-    <div class="guide-person">
-      <div class="guide-crown">👑</div>
-      <div class="guide-head"><i></i><i></i><span></span></div>
-      <div class="guide-body"></div>
-      <div class="guide-arm"></div>
-      <div class="guide-legs"></div>
-    </div>
-    <div class="tutorial-box">
-      <div class="tutorial-name">👑 Piotrek</div>
-      <button id="tutorialClose" class="close-modal">×</button>
-      <div class="tutorial-kicker" id="tutorialProgress">Krok 1 z 5</div>
-      <h2 id="tutorialTitle">Hej! Jestem Piotrek! 👋</h2>
-      <p id="tutorialMessage">Witaj w Pixel World! Chcesz przejść samouczek, żeby szybko poznać podstawy gry?</p>
-      <ul>
-        <li>jak tworzyć świat,</li>
-        <li>budować osady,</li>
-        <li>zarządzać mieszkańcami i zwierzętami,</li>
-        <li>odkrywać nowe możliwości!</li>
-      </ul>
-      <div class="tutorial-actions">
-        <button id="tutorialNext" class="start-tutorial">▶ Rozpocznij samouczek<br><small>Poznaj świat gry!</small></button>
-        <button id="tutorialSkip" class="skip-tutorial">⏭ Pomiń samouczek<br><small>Zacznij od razu</small></button>
-      </div>
-    </div>
-  </div>
-</div>
+<div id="welcome" class="overlay"><section class="welcome-card panel"><div class="welcome-logo">🌍 PIXEL <strong>WORLD</strong></div><div class="welcome-tag">TWÓJ ŚWIAT. TWOJE ZASADY.</div><h1>Witaj, Stwórco!</h1><p>Stwórz własny świat, zaludnij go, obserwuj rozwój cywilizacji albo sprowadź na niego chaos. Tutaj to Ty ustalasz zasady.</p><label for="newWorldName">Nazwa świata</label><input id="newWorldName" maxlength="28" value="Kraina Piotrka"><div class="welcome-buttons"><button id="createWorldBtn" class="primary-btn">🌱 Stwórz nowy świat</button><button id="continueBtn" class="secondary-btn">📂 Wczytaj zapis</button></div><small>Pixel World — wersja 1.0 · fundament symulatora</small></section></div>
 
-<div id="settingsModal" class="modal-overlay hidden">
-  <div class="settings-card glass-panel">
-    <button id="settingsClose" class="close-modal">×</button>
-    <h2>⚙ Ustawienia świata</h2>
-    <label for="simulationSpeed">Prędkość symulacji</label>
-    <select id="simulationSpeed">
-      <option value="1">Normalna · x1</option>
-      <option value="2">Szybka · x2</option>
-      <option value="3">Bardzo szybka · x3</option>
-    </select>
-    <label for="worldNameInput">Nazwa krainy</label>
-    <input id="worldNameInput" value="Kraina Piotrka" maxlength="28">
-    <button id="settingsDone" class="start-tutorial">Zapisz ustawienia</button>
-  </div>
-</div>
+<div id="settingsModal" class="overlay hidden"><section class="settings-card panel"><button class="modal-x" id="closeSettings">×</button><h2>⚙️ USTAWIENIA ŚWIATA</h2><label for="simSpeed">Prędkość symulacji</label><select id="simSpeed"><option value="1">Normalna · x1</option><option value="2">Szybka · x2</option><option value="4">Bardzo szybka · x4</option><option value="8">Ekspresowa · x8</option></select><label for="showGrid">Siatka pól</label><select id="showGrid"><option value="false">Wyłączona</option><option value="true">Włączona</option></select><label for="worldSize">Rozmiar generowanego świata</label><select id="worldSize"><option value="80">Mały · 80 × 60</option><option value="110" selected>Średni · 110 × 80</option><option value="150">Duży · 150 × 100</option></select><button id="applySettings" class="primary-btn">Zapisz ustawienia</button></section></div>
+<input id="importFile" type="file" accept="application/json" hidden>
 <script src="game.js"></script>
 </body>
 </html>
