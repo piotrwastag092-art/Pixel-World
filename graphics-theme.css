@@ -1,0 +1,103 @@
+
+/* Pixel World — visual polish pack */
+:root {
+  --cyan:#4bf0ff;
+  --blue:#4b9dff;
+  --panel:#071831f2;
+}
+#app {
+  background:#101f36;
+}
+.panel {
+  border-color:#3584de;
+  box-shadow:0 4px 0 #030b18,0 0 19px #168cff45,inset 0 0 18px #42c9ff12;
+}
+.topbar {
+  filter:drop-shadow(0 5px 8px #030b1888);
+}
+.brand-pixel,.brand-world {
+  letter-spacing:-1px;
+  filter:drop-shadow(0 0 6px #16cfff55);
+}
+.stat-chip {
+  border-color:#4b91e6;
+  background:linear-gradient(180deg,#163663f5,#061630f5);
+  box-shadow:0 3px 0 #030b18,0 0 12px #008dff55,inset 0 1px #ffffff18;
+}
+.stat-chip span {
+  filter:drop-shadow(0 1px 3px #ffe58b88);
+}
+.toolbox {
+  background:linear-gradient(145deg,#091d3ef5,#07152ff3);
+  border-color:#3794ef;
+}
+.tool {
+  position:relative;
+  overflow:hidden;
+  border-color:#315f9c;
+  background:linear-gradient(180deg,#18365f,#0a1c39);
+  transition:transform .12s,border-color .12s,filter .12s,box-shadow .12s;
+}
+.tool::after {
+  content:"";
+  position:absolute;
+  inset:1px;
+  border-radius:6px;
+  pointer-events:none;
+  box-shadow:inset 0 1px #ffffff14,inset 0 -2px #020a1b55;
+}
+.tool:hover {
+  transform:translateY(-1px);
+  filter:brightness(1.13);
+}
+.tool.active {
+  border-color:#42edff;
+  background:linear-gradient(180deg,#17649a,#0b315d);
+  box-shadow:0 0 14px #00dfff99,inset 0 0 13px #18dfff33;
+}
+.tool.power {
+  background:linear-gradient(180deg,#49244c,#211b42);
+}
+.tool.power.active {
+  background:linear-gradient(180deg,#8a3c55,#3e1b45);
+}
+.panel-heading {
+  color:#9af2ff;
+  text-shadow:0 0 8px #20dfff66;
+}
+.metric b {
+  color:#9af5ff;
+  text-shadow:0 0 8px #19e4ff44;
+}
+.time-controls button,.bottom-actions button,.mini-actions button,.icon-btn {
+  box-shadow:inset 0 1px #ffffff1a,0 2px 0 #030b18;
+  transition:transform .12s,filter .12s,border-color .12s;
+}
+.time-controls button:hover,.bottom-actions button:hover,.mini-actions button:hover,.icon-btn:hover {
+  transform:translateY(-1px);
+  filter:brightness(1.18);
+  border-color:#5bf0ff;
+}
+.minimap canvas {
+  image-rendering:pixelated;
+  box-shadow:0 0 9px #1b9cff55;
+}
+#world {
+  image-rendering:pixelated;
+  cursor:crosshair;
+}
+.toast {
+  border-color:#59edff;
+  box-shadow:0 0 0 2px #06152b,0 0 24px #00dfff99;
+}
+.primary-btn {
+  box-shadow:0 0 17px #28e99b44,inset 0 1px #ffffff22;
+}
+.secondary-btn {
+  box-shadow:0 0 16px #2c8fff33,inset 0 1px #ffffff22;
+}
+@media (max-width:720px) {
+  .tool.active {
+    box-shadow:0 0 9px #00dfff88;
+  }
+}
