@@ -6,11 +6,12 @@
   <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
   <meta name="theme-color" content="#081326">
   <meta name="description" content="Pixel World — żywy świat, który możesz tworzyć i kształtować.">
-  <title>PIXEL WORLD — God Simulator</title>
+  <title>PIXEL WORLD — God Simulator 1.1</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Nunito:wght@400;600;700;800;900&family=Press+Start+2P&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="graphics-theme.css">
 </head>
 <body>
 <main id="app">
@@ -58,7 +59,7 @@
     <div class="tool-group-label">BOSKIE KATAKLIZMY</div>
     <div class="tool-grid">
       <button class="tool power" data-tool="fire"><span>🔥</span><small>Ogień</small></button>
-      <button class="tool power" data-tool="lightning"><span>⚡</span><small piorun</small></button>
+      <button class="tool power" data-tool="lightning"><span>⚡</span><small>piorun</small></button>
       <button class="tool power" data-tool="bomb"><span>💥</span><small>Wybuch</small></button>
       <button class="tool power" data-tool="heal"><span>💚</span><small>Uzdrowienie</small></button>
     </div>
@@ -97,6 +98,7 @@
 
 <div id="settingsModal" class="overlay hidden"><section class="settings-card panel"><button class="modal-x" id="closeSettings">×</button><h2>⚙️ USTAWIENIA ŚWIATA</h2><label for="simSpeed">Prędkość symulacji</label><select id="simSpeed"><option value="1">Normalna · x1</option><option value="2">Szybka · x2</option><option value="4">Bardzo szybka · x4</option><option value="8">Ekspresowa · x8</option></select><label for="showGrid">Siatka pól</label><select id="showGrid"><option value="false">Wyłączona</option><option value="true">Włączona</option></select><label for="worldSize">Rozmiar generowanego świata</label><select id="worldSize"><option value="80">Mały · 80 × 60</option><option value="110" selected>Średni · 110 × 80</option><option value="150">Duży · 150 × 100</option></select><button id="applySettings" class="primary-btn">Zapisz ustawienia</button></section></div>
 <input id="importFile" type="file" accept="application/json" hidden>
+<script src="graphics.js"></script>
 <script src="game.js"></script>
 </body>
 </html>
