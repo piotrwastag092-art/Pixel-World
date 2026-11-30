@@ -1,0 +1,183 @@
+
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#101a25">
+  <title>PIXEL WORLD — Stwórz własny świat</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+  <div id="startScreen" class="screen">
+    <div class="start-content">
+      <div class="logo">🌍 PIXEL <span>WORLD</span></div>
+      <p class="subtitle">STWÓRZ • ZARZĄDZAJ • ODKRYWAJ</p>
+
+      <div class="start-landscape">
+        <div class="landscape-art">🏔️ 🌲 🏡 🌳 🌊 🏰 🌲</div>
+      </div>
+
+      <h1>Twój własny świat czeka!</h1>
+      <p>Buduj krainy, twórz osady i obserwuj, jak rodzi się życie.</p>
+
+      <div class="start-buttons">
+        <button id="newWorldBtn" class="primary-btn">🌱 Nowy losowy świat</button>
+        <button id="emptyWorldBtn" class="secondary-btn">🗺️ Pusta mapa</button>
+        <button id="loadWorldBtn" class="secondary-btn">📂 Wczytaj świat</button>
+      </div>
+
+      <label class="tutorial-choice">
+        <input type="checkbox" id="tutorialChoice" checked>
+        Chcę rozpocząć z samouczkiem Piotrka
+      </label>
+
+      <div class="start-footer">PIXEL WORLD v0.1 • YOUR WORLD, YOUR RULES</div>
+    </div>
+  </div>
+
+  <div id="gameScreen" class="game-screen hidden">
+
+    <header class="topbar">
+      <div class="game-logo">🌍 PIXEL <span>WORLD</span></div>
+
+      <div class="resources">
+        <div>🪙 <span id="coins">1000</span></div>
+        <div>🪵 <span id="wood">500</span></div>
+        <div>💎 <span id="gems">100</span></div>
+        <div>👥 <span id="population">0</span></div>
+      </div>
+
+      <div class="top-actions">
+        <span id="weather">☀️ Słonecznie</span>
+        <button id="saveBtn" title="Zapisz świat">💾</button>
+        <button id="settingsBtn" title="Ustawienia">⚙️</button>
+        <button id="exitBtn" title="Menu główne">↩</button>
+      </div>
+    </header>
+
+    <main class="game-layout">
+
+      <aside class="tool-sidebar">
+        <div class="panel-title">🛠️ NARZĘDZIA</div>
+
+        <div class="tool-group">
+          <div class="group-label">TEREN</div>
+          <button class="tool active" data-tool="grass">🟩 Trawa</button>
+          <button class="tool" data-tool="sand">🟨 Piasek</button>
+          <button class="tool" data-tool="water">💧 Woda / rzeka</button>
+          <button class="tool" data-tool="mountain">⛰️ Góry</button>
+          <button class="tool" data-tool="forest">🌲 Las</button>
+          <button class="tool" data-tool="path">🛤️ Ścieżki</button>
+        </div>
+
+        <div class="tool-group">
+          <div class="group-label">OBIEKTY</div>
+          <button class="tool" data-tool="tree">🌳 Drzewo</button>
+          <button class="tool" data-tool="house">🏠 Dom</button>
+          <button class="tool" data-tool="farm">🌾 Farma</button>
+          <button class="tool" data-tool="person">🧑 Mieszkaniec</button>
+          <button class="tool" data-tool="cow">🐄 Zwierzę</button>
+          <button class="tool" data-tool="erase">🧹 Usuń</button>
+        </div>
+
+        <div class="tool-group">
+          <div class="group-label">STEROWANIE</div>
+          <button id="zoomIn">🔍 Przybliż</button>
+          <button id="zoomOut">🔎 Oddal</button>
+          <button id="centerMap">🎯 Wyśrodkuj</button>
+        </div>
+      </aside>
+
+      <section class="world-section">
+        <div class="world-heading">
+          <span id="worldName">Nowy Świat</span>
+          <span id="worldDay">☀️ Dzień 1</span>
+        </div>
+
+        <div id="canvasContainer">
+          <canvas id="worldCanvas"></canvas>
+
+          <div class="canvas-help">
+            🖱️ Przeciągaj, aby rysować • Spacja + przeciągnięcie, aby przesuwać
+          </div>
+
+          <div id="notification" class="notification"></div>
+        </div>
+
+        <div class="bottom-toolbar">
+          <button id="undoBtn">↶ Cofnij</button>
+          <button id="redoBtn">↷ Ponów</button>
+          <button id="pauseBtn">⏸ Pauza</button>
+          <button id="speedBtn">⏩ x1</button>
+          <button id="tutorialBtn">📖 Samouczek</button>
+        </div>
+      </section>
+
+      <aside class="info-sidebar">
+        <div class="info-panel">
+          <div class="panel-title">🌍 INFORMACJE</div>
+          <label>Nazwa świata</label>
+          <input id="worldNameInput" value="Nowy Świat" maxlength="28">
+
+          <div class="stat-row"><span>👥 Mieszkańcy</span><b id="statPeople">0</b></div>
+          <div class="stat-row"><span>🏠 Budynki</span><b id="statBuildings">0</b></div>
+          <div class="stat-row"><span>🌳 Drzewa</span><b id="statTrees">0</b></div>
+          <div class="stat-row"><span>🐄 Zwierzęta</span><b id="statAnimals">0</b></div>
+          <div class="stat-row"><span>🌊 Woda</span><b id="statWater">0</b></div>
+        </div>
+
+        <div class="info-panel">
+          <div class="panel-title">🌤️ ŚWIAT</div>
+          <div class="stat-row"><span>📅 Dzień</span><b id="dayCount">1</b></div>
+          <div class="stat-row"><span>🌸 Pora roku</span><b id="season">Wiosna</b></div>
+          <div class="stat-row"><span>☀️ Pogoda</span><b id="weatherInfo">Słonecznie</b></div>
+          <div class="stat-row"><span>😊 Szczęście</span><b id="happiness">100%</b></div>
+        </div>
+
+        <div class="info-panel selected-panel">
+          <div class="panel-title">🔎 ZAZNACZONY OBSZAR</div>
+          <div id="selectedInfo">Kliknij pole na mapie, aby zobaczyć szczegóły.</div>
+        </div>
+      </aside>
+
+    </main>
+  </div>
+
+  <div id="tutorialOverlay" class="modal hidden">
+    <div class="tutorial-card">
+      <canvas id="guideAvatar" width="128" height="160"></canvas>
+
+      <div class="tutorial-text">
+        <div class="guide-name">👑 PIOTREK — TWÓJ PRZEWODNIK</div>
+        <h2 id="tutorialTitle">Witaj w PIXEL WORLD!</h2>
+        <p id="tutorialMessage">Hej! Jestem Piotrek. Witaj w Twoim własnym świecie! Pokażę Ci, jak stworzyć niesamowitą krainę.</p>
+        <div class="tutorial-progress" id="tutorialProgress">Krok 1 z 5</div>
+
+        <div class="tutorial-actions">
+          <button id="tutorialSkip">Pomiń samouczek</button>
+          <button id="tutorialNext" class="primary-btn">Dalej ➜</button>
+        </div>
+      </div>
+      <button id="tutorialClose" class="close-btn">✕</button>
+    </div>
+  </div>
+
+  <div id="settingsModal" class="modal hidden">
+    <div class="settings-card">
+      <button class="close-btn" id="settingsClose">✕</button>
+      <h2>⚙️ Ustawienia świata</h2>
+      <label>Prędkość symulacji</label>
+      <select id="simulationSpeed">
+        <option value="1">Normalna</option>
+        <option value="2">Szybka</option>
+        <option value="3">Bardzo szybka</option>
+      </select>
+      <button id="settingsDone" class="primary-btn">Zapisz ustawienia</button>
+    </div>
+  </div>
+
+  <script src="game.js"></script>
+</body>
+</html>
