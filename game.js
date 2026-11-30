@@ -573,6 +573,22 @@ function addEntity(type,x,y,extra={}) {
     energy:100,
     happiness:80,
     moveWait:rand(0,4),
+
+    // Pozycja logiczna jest całkowita, wizualna płynnie się zmienia.
+    visualX:x,
+    visualY:y,
+    moveFromX:x,
+    moveFromY:y,
+    moveToX:x,
+    moveToY:y,
+    moveProgress:1,
+    moveDuration:520,
+
+    behavior:'wander',
+    behaviorTimer:0,
+    homeX:x,
+    homeY:y,
+
     name:type==='human'
       ? NAMES[rand(0,NAMES.length-1)]
       : '',
@@ -674,6 +690,20 @@ function restoreState(raw) {
 
   map = state.map;
   entities = state.entities;
+
+  entities.forEach(entity=>{
+    if(entity.type==='tree') return;
+
+    entity.visualX=Number.isFinite(entity.visualX)?entity.visualX:entity.x;
+    entity.visualY=Number.isFinite(entity.visualY)?entity.visualY:entity.y;
+    entity.moveFromX=Number.isFinite(entity.moveFromX)?entity.moveFromX:entity.x;
+    entity.moveFromY=Number.isFinite(entity.moveFromY)?entity.moveFromY:entity.y;
+    entity.moveToX=Number.isFinite(entity.moveToX)?entity.moveToX:entity.x;
+    entity.moveToY=Number.isFinite(entity.moveToY)?entity.moveToY:entity.y;
+    entity.moveProgress=Number.isFinite(entity.moveProgress)?entity.moveProgress:1;
+    entity.moveDuration=entity.moveDuration||550;
+  });
+
   buildings = state.buildings;
   kingdoms = state.kingdoms;
 
@@ -1065,33 +1095,24 @@ function tileToScreen(x,y) {
    ========================================================= */
 
 function drawWorld() {
-
   if(!window.PixelGraphics) return;
 
+  // Renderer dostaje pozycje wizualne; AI nadal używa całych pól e.x/e.y.
+  const renderEntities=entities.map(entity=>{
+    if(entity.type==='tree') return entity;
+    return {
+      ...entity,
+      x:Number.isFinite(entity.visualX)?entity.visualX:entity.x,
+      y:Number.isFinite(entity.visualY)?entity.visualY:entity.y
+    };
+  });
+
   window.PixelGraphics.drawScene({
-
-    ctx,
-    canvas,
-    map,
-    entities,
-    buildings,
-    kingdoms,
-    selected,
-
-    camera,
-    zoom,
-
-    mapWidth,
-    mapHeight,
-    TILE,
-
-    showGrid,
-    animationFrame,
-
-    hour,
-    day,
-    season,
-    weather
+    ctx, canvas, map,
+    entities:renderEntities,
+    buildings, kingdoms, selected,
+    camera, zoom, mapWidth, mapHeight, TILE,
+    showGrid, animationFrame, hour, day, season, weather
   });
 }
 
@@ -1428,75 +1449,265 @@ function passable(x,y) {
     !tile.fire;
 }
 
-function moveEntity(entity) {
+function entityDistance(a,b) {
+  return Math.abs(a.x-b.x)+Math.abs(a.y-b.y);
+}
 
-  if(!entity.alive || entity.type==='tree') {
-    return;
+function nearestEntity(entity, types, radius=12) {
+  let best=null, bestDistance=Infinity;
+
+  for(const other of entities) {
+    if(!other.alive || other===entity || !types.includes(other.type)) continue;
+
+    const d=entityDistance(entity,other);
+
+    if(d<bestDistance && d<=radius) {
+      best=other;
+      bestDistance=d;
+    }
   }
 
+  return best;
+}
+
+function nearestBuilding(entity, type, radius=30) {
+  let best=null, bestDistance=Infinity;
+
+  for(const building of buildings) {
+    if(building.type!==type) continue;
+
+    if(entity.kingdom && building.kingdom &&
+       building.kingdom!==entity.kingdom) continue;
+
+    const d=Math.abs(building.x-entity.x)+
+      Math.abs(building.y-entity.y);
+
+    if(d<bestDistance && d<=radius) {
+      best=building;
+      bestDistance=d;
+    }
+  }
+
+  return best;
+}
+
+function canMoveTo(entity,x,y) {
+  if(!passable(x,y)) return false;
+
+  const occupant=entityAt(x,y);
+  if(occupant && occupant!==entity) return false;
+
+  if(buildingAt(x,y)) return false;
+
+  // Drzewa są przeszkodami, ale nie blokują całych lasów.
+  const tree=entities.find(e=>
+    e.alive && e.type==='tree' && e.x===x && e.y===y
+  );
+
+  return !tree;
+}
+
+function beginEntityMove(entity,x,y) {
+  if(entity.moveProgress!==undefined && entity.moveProgress<1) return false;
+  if(!canMoveTo(entity,x,y)) return false;
+
+  const dx=x-entity.x;
+  const dy=y-entity.y;
+
+  // Nie pozwalamy przecinać narożników dwóch przeszkód.
+  if(dx!==0 && dy!==0) {
+    if(!passable(entity.x+dx,entity.y) ||
+       !passable(entity.x,entity.y+dy)) return false;
+  }
+
+  entity.moveFromX=Number.isFinite(entity.visualX)
+    ? entity.visualX : entity.x;
+
+  entity.moveFromY=Number.isFinite(entity.visualY)
+    ? entity.visualY : entity.y;
+
+  entity.moveToX=x;
+  entity.moveToY=y;
+  entity.moveProgress=0;
+
+  const base={
+    human:560,
+    cow:850,
+    sheep:690,
+    rabbit:390,
+    wolf:460
+  }[entity.type]||600;
+
+  entity.moveDuration=base*(weather==='Deszczowo'?1.18:1);
+
+  entity.x=x;
+  entity.y=y;
+
+  return true;
+}
+
+function updateVisualMovement(deltaMs) {
+  if(paused) return;
+
+  const dt=Math.min(50,Math.max(0,deltaMs||16));
+
+  for(const entity of entities) {
+    if(!entity.alive || entity.type==='tree') continue;
+
+    if(!Number.isFinite(entity.visualX)) entity.visualX=entity.x;
+    if(!Number.isFinite(entity.visualY)) entity.visualY=entity.y;
+    if(!Number.isFinite(entity.moveProgress)) entity.moveProgress=1;
+
+    if(entity.moveProgress>=1) {
+      entity.visualX=entity.x;
+      entity.visualY=entity.y;
+      continue;
+    }
+
+    entity.moveProgress=Math.min(
+      1,
+      entity.moveProgress+dt/(entity.moveDuration||550)
+    );
+
+    // Łagodne przyspieszenie i wyhamowanie.
+    const t=entity.moveProgress;
+    const eased=t*t*(3-2*t);
+
+    entity.visualX=entity.moveFromX+
+      (entity.moveToX-entity.moveFromX)*eased;
+
+    entity.visualY=entity.moveFromY+
+      (entity.moveToY-entity.moveFromY)*eased;
+
+    if(t>=1) {
+      entity.visualX=entity.moveToX;
+      entity.visualY=entity.moveToY;
+    }
+  }
+}
+
+function chooseStepToward(entity,targetX,targetY) {
+  const directions=[
+    [1,0],[-1,0],[0,1],[0,-1],
+    [1,1],[-1,-1],[1,-1],[-1,1]
+  ];
+
+  const candidates=[];
+
+  for(const [dx,dy] of directions) {
+    const x=entity.x+dx;
+    const y=entity.y+dy;
+
+    if(!canMoveTo(entity,x,y)) continue;
+
+    if(dx!==0 && dy!==0 &&
+       (!passable(entity.x+dx,entity.y) ||
+        !passable(entity.x,entity.y+dy))) continue;
+
+    const terrain=tileAt(x,y)?.type;
+
+    const terrainBonus=
+      terrain==='grass' &&
+      ['cow','sheep','rabbit'].includes(entity.type) ? -.25 :
+      terrain==='road' && entity.type==='human' ? -.35 : 0;
+
+    candidates.push({
+      x,
+      y,
+      score:Math.hypot(targetX-x,targetY-y)+
+        terrainBonus+Math.random()*.22
+    });
+  }
+
+  candidates.sort((a,b)=>a.score-b.score);
+
+  return candidates[0]||null;
+}
+
+function wanderStep(entity,radius=7) {
+  const directions=[
+    [1,0],[-1,0],[0,1],[0,-1],
+    [1,1],[-1,-1],[1,-1],[-1,1]
+  ].sort(()=>Math.random()-.5);
+
+  for(const [dx,dy] of directions) {
+    const x=entity.x+dx;
+    const y=entity.y+dy;
+
+    if(Math.abs(x-(entity.homeX??entity.x))>radius ||
+       Math.abs(y-(entity.homeY??entity.y))>radius) continue;
+
+    if(!canMoveTo(entity,x,y)) continue;
+
+    if(dx!==0 && dy!==0 &&
+       (!passable(entity.x+dx,entity.y) ||
+        !passable(entity.x,entity.y+dy))) continue;
+
+    return {x,y};
+  }
+
+  return null;
+}
+
+function moveEntity(entity) {
+  if(!entity.alive || entity.type==='tree') return;
+
+  if(entity.moveProgress!==undefined && entity.moveProgress<1) return;
   if(entity.moveWait-->0) return;
 
-  entity.moveWait=rand(1,4);
+  entity.moveWait=rand(0,2);
+  entity.behaviorTimer=Math.max(0,(entity.behaviorTimer||0)-1);
+
+  let target=null;
 
   if(entity.type==='human') {
+    entity.hunger=clamp(entity.hunger+rand(1,2),0,100);
+    entity.energy=clamp(entity.energy-rand(0,1),0,100);
 
-    entity.hunger=clamp(
-      entity.hunger+rand(1,3),
-      0,
-      100
-    );
+    const farm=nearestBuilding(entity,'farm',35);
+    const house=nearestBuilding(entity,'house',35);
 
-    entity.energy=clamp(
-      entity.energy-rand(0,2),
-      0,
-      100
-    );
+    if(entity.hunger>48 && farm) {
+      entity.behavior='seeking-food';
 
-    if(entity.hunger>75) {
+      const d=Math.abs(farm.x-entity.x)+
+        Math.abs(farm.y-entity.y);
 
-      const farm=buildings.find(
-        b=>
-          b.type==='farm' &&
-          (!entity.kingdom || b.kingdom===entity.kingdom)
-      );
-
-      if(
-        farm &&
-        Math.abs(farm.x-entity.x)+
-        Math.abs(farm.y-entity.y)<12
-      ) {
-        entity.hunger=Math.max(
-          0,
-          entity.hunger-35
-        );
+      if(d<=2) {
+        entity.hunger=Math.max(0,entity.hunger-42);
+        entity.happiness=clamp((entity.happiness||80)+4,0,100);
+      } else {
+        target={x:farm.x,y:farm.y};
       }
+
+    } else if(entity.energy<28 && house) {
+      entity.behavior='resting';
+
+      const d=Math.abs(house.x-entity.x)+
+        Math.abs(house.y-entity.y);
+
+      if(d<=1) {
+        entity.energy=clamp(entity.energy+18,0,100);
+
+        if(entity.energy>75) {
+          entity.behavior='wander';
+        }
+      } else {
+        target={x:house.x,y:house.y};
+      }
+
+    } else {
+      entity.behavior='wandering';
     }
 
-    if(entity.hunger>=100) {
-      entity.health-=2;
-    }
+    if(entity.hunger>=100) entity.health-=2;
+    if(entity.energy<=5) entity.energy=clamp(entity.energy+8,0,100);
 
-    if(entity.energy<=5) {
-      entity.energy=rand(25,55);
-    }
+    if(entity.hunger<35 && entity.age>18 && Math.random()<.0015) {
+      const mate=nearestEntity(entity,['human'],2);
 
-    if(
-      entity.hunger<35 &&
-      entity.age>18 &&
-      Math.random()<.0015
-    ) {
-
-      const mate=entities.find(
-        e=>
-          e!==entity &&
-          e.alive &&
-          e.type==='human' &&
-          e.kingdom===entity.kingdom &&
-          Math.abs(e.x-entity.x)+
-          Math.abs(e.y-entity.y)<2
-      );
-
-      if(mate && entity.kingdom && Math.random()<.2) {
+      if(mate && mate.kingdom===entity.kingdom &&
+         entity.kingdom && Math.random()<.2) {
 
         const p=findLand(entity.x,entity.y,2);
 
@@ -1511,58 +1722,71 @@ function moveEntity(entity) {
     }
   }
 
-  let options=[
-    [1,0],[-1,0],[0,1],[0,-1],
-    [1,1],[-1,-1],[1,-1],[-1,1]
-  ];
-
   if(entity.type==='wolf') {
-
-    const prey=entities.find(
-      e=>
-        e.alive &&
-        ['rabbit','sheep'].includes(e.type) &&
-        Math.abs(e.x-entity.x)+
-        Math.abs(e.y-entity.y)<5
-    );
+    const prey=nearestEntity(entity,['rabbit','sheep'],10);
 
     if(prey) {
+      entity.behavior='hunting';
 
-      const dx=Math.sign(prey.x-entity.x);
-      const dy=Math.sign(prey.y-entity.y);
-
-      options=[
-        [dx,dy],
-        [dx,0],
-        [0,dy]
-      ];
-
-      if(prey.x===entity.x && prey.y===entity.y) {
+      if(entityDistance(entity,prey)<=1) {
         killEntity(prey);
-        entity.health=Math.min(
-          100,
-          entity.health+15
-        );
+        entity.hunger=0;
+        entity.health=Math.min(100,entity.health+12);
+      } else {
+        target={x:prey.x,y:prey.y};
       }
+
+    } else {
+      entity.behavior='patrolling';
     }
   }
 
-  options.sort(()=>Math.random()-.5);
+  if(['rabbit','sheep','cow'].includes(entity.type)) {
+    const predator=nearestEntity(
+      entity,
+      ['wolf'],
+      entity.type==='rabbit'?7:5
+    );
 
-  for(const [dx,dy] of options) {
+    if(predator) {
+      entity.behavior='fleeing';
 
-    const x=entity.x+dx;
-    const y=entity.y+dy;
+      target={
+        x:entity.x+Math.sign(entity.x-predator.x)*5,
+        y:entity.y+Math.sign(entity.y-predator.y)*5
+      };
 
-    if(
-      passable(x,y) &&
-      !entityAt(x,y) &&
-      (!buildingAt(x,y) || entity.type!=='human')
-    ) {
-      entity.x=x;
-      entity.y=y;
-      break;
+    } else if(entity.type==='cow' || entity.type==='sheep') {
+      entity.behavior='grazing';
+
+      if(Math.random()<.18) {
+        const ground=tileAt(entity.x,entity.y);
+
+        if(ground && ground.type==='grass') {
+          entity.hunger=0;
+        }
+      }
+
+    } else {
+      entity.behavior='foraging';
     }
+  }
+
+  if(target) {
+    const step=chooseStepToward(entity,target.x,target.y);
+
+    if(step && beginEntityMove(entity,step.x,step.y)) {
+      return;
+    }
+  }
+
+  const step=wanderStep(
+    entity,
+    entity.type==='human'?10:8
+  );
+
+  if(step) {
+    beginEntityMove(entity,step.x,step.y);
   }
 }
 
@@ -1896,6 +2120,41 @@ function loadData(data) {
   mapWidth=map[0].length;
 
   entities=data.entities;
+
+  entities.forEach(entity=>{
+    if(entity.type==='tree') return;
+
+    entity.visualX=Number.isFinite(entity.visualX)
+      ? entity.visualX : entity.x;
+
+    entity.visualY=Number.isFinite(entity.visualY)
+      ? entity.visualY : entity.y;
+
+    entity.moveFromX=Number.isFinite(entity.moveFromX)
+      ? entity.moveFromX : entity.x;
+
+    entity.moveFromY=Number.isFinite(entity.moveFromY)
+      ? entity.moveFromY : entity.y;
+
+    entity.moveToX=Number.isFinite(entity.moveToX)
+      ? entity.moveToX : entity.x;
+
+    entity.moveToY=Number.isFinite(entity.moveToY)
+      ? entity.moveToY : entity.y;
+
+    entity.moveProgress=Number.isFinite(entity.moveProgress)
+      ? entity.moveProgress : 1;
+
+    entity.moveDuration=entity.moveDuration||550;
+    entity.behavior=entity.behavior||'wander';
+
+    entity.homeX=Number.isFinite(entity.homeX)
+      ? entity.homeX : entity.x;
+
+    entity.homeY=Number.isFinite(entity.homeY)
+      ? entity.homeY : entity.y;
+  });
+
   buildings=data.buildings||[];
   kingdoms=data.kingdoms||[];
 
@@ -2236,13 +2495,19 @@ resize();
 
 setInterval(simulationStep,1000);
 
-function animate() {
+let previousAnimationTime=0;
+
+function animate(now=0) {
+  const delta=previousAnimationTime ? now-previousAnimationTime : 16;
+  previousAnimationTime=now;
 
   animationFrame++;
+  updateVisualMovement(delta);
 
-  if(animationFrame%3===0) {
-    render();
-  }
+  // Świat rysujemy w każdej klatce, a minimapę rzadziej,
+  // żeby duże mapy nie obciążały niepotrzebnie przeglądarki.
+  drawWorld();
+  if(animationFrame%6===0) drawMiniMap();
 
   requestAnimationFrame(animate);
 }
