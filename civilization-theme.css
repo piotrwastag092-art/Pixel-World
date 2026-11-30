@@ -1,0 +1,90 @@
+
+/* Pixel World v1.2 — civilization and event log panels */
+.kingdom-panel,.event-panel {
+  padding:9px 10px;
+}
+.kingdom-list {
+  display:flex;
+  flex-direction:column;
+  gap:6px;
+  max-height:105px;
+  overflow:auto;
+}
+.kingdom-row {
+  display:grid;
+  grid-template-columns:9px 1fr auto;
+  align-items:center;
+  gap:6px;
+  font-size:10px;
+  color:#dcecff;
+}
+.kingdom-swatch {
+  width:8px;
+  height:20px;
+  border-radius:3px;
+  box-shadow:0 0 7px currentColor;
+}
+.kingdom-row b {
+  font-size:10px;
+  color:#a8eaff;
+}
+.kingdom-row small {
+  font-size:9px;
+  color:#a7bdd8;
+}
+.event-log {
+  display:flex;
+  flex-direction:column;
+  gap:5px;
+  max-height:100px;
+  overflow:auto;
+  scrollbar-width:thin;
+  scrollbar-color:#286bc0 #08152b;
+}
+.event-item {
+  font-size:9px;
+  line-height:1.35;
+  color:#c9dbf2;
+  border-left:2px solid #3985dc;
+  padding:3px 5px;
+  background:#10284975;
+  border-radius:0 4px 4px 0;
+}
+.event-item time {
+  display:block;
+  font-size:8px;
+  color:#80a8ce;
+  margin-bottom:1px;
+}
+.event-empty {
+  font-size:9px;
+  color:#8da7c7;
+  font-style:italic;
+}
+.tool.power {
+  background:linear-gradient(180deg,#49244c,#211b42);
+}
+.tool.power.active {
+  border-color:#ff8ad7;
+  box-shadow:0 0 12px #f34bcf77,inset 0 0 10px #f34bcf22;
+}
+@media(max-width:720px) {
+  .kingdom-panel,.event-panel {
+    display:none;
+  }
+}
+
+/* Keep the expanded dashboard inside the viewport. */
+.right-rail {
+  bottom:82px;
+  max-height:calc(100vh - 176px);
+  overflow-y:auto;
+  scrollbar-width:thin;
+  scrollbar-color:#286bc0 #08152b;
+}
+@media(max-width:720px) {
+  .right-rail {
+    bottom:122px;
+    max-height:calc(100vh - 176px);
+  }
+}
