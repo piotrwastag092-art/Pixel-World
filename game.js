@@ -1,2517 +1,1033 @@
-
+/* =========================================================
+   PIXEL WORLD 1.5 — CORE ENGINE
+   God Simulator inspired by WorldBox
+   ========================================================= */
 (() => {
-'use strict';
-
-/* =========================================================
-   PIXEL WORLD 1.2 — EXPANDED WORLD ENGINE
-   Duże kontynenty, wyspy, rzeki, wydajniejsza minimapa.
-   ========================================================= */
-
-const $ = id => document.getElementById(id);
-const canvas = $('world');
-const ctx = canvas.getContext('2d');
-const mini = $('miniMap');
-const mctx = mini.getContext('2d');
-
-const TILE = 24;
-
-const TERRAIN = {
-  grass:'#57994b',
-  water:'#277db0',
-  sand:'#cbb36c',
-  forest:'#326f43',
-  mountain:'#777f87',
-  snow:'#d7e5e9',
-  road:'#92734f'
-};
-
-const SEASONS = ['Wiosna','Lato','Jesień','Zima'];
-const WEATHER = ['Słonecznie','Pochmurno','Deszczowo','Wietrznie'];
-
-const NAMES = [
-  'Aldor','Mira','Borin','Lina','Tomas','Eryk',
-  'Nela','Oskar','Runa','Marek','Ivar','Zora',
-  'Kamil','Elin','Dorian','Maja','Niko','Lara',
-  'Arven','Selia','Torin','Elandra','Rurik','Veya'
-];
-
-const SPECIES = {
-  human:{icon:'👤',color:'#f0c49b',food:1,hostile:false},
-  cow:{icon:'🐄',color:'#eee6d4',food:0,hostile:false},
-  sheep:{icon:'🐑',color:'#e9e7dc',food:0,hostile:false},
-  wolf:{icon:'🐺',color:'#8d929c',food:0,hostile:true},
-  rabbit:{icon:'🐇',color:'#d7c6ad',food:0,hostile:false}
-};
-
-let world = null;
-let map = [];
-let entities = [];
-let buildings = [];
-let kingdoms = [];
-
-let selected = null;
-let currentTool = 'grass';
-let brush = 1;
-
-let camera = {x:0,y:0};
-let zoom = 1;
-
-let paused = false;
-let speed = 1;
-let tick = 0;
-
-let day = 1;
-let hour = 8;
-let year = 1;
-let season = 'Lato';
-let weather = 'Słonecznie';
-
-let gold = 1000;
-let wood = 250;
-let happiness = 100;
-
-let showGrid = false;
-let drawing = false;
-let panning = false;
-let spaceDown = false;
-
-let lastPointer = {x:0,y:0};
-
-let undoStack = [];
-let redoStack = [];
-
-let toastTimer = 0;
-let animationFrame = 0;
-
-let worldName = 'Kraina Piotrka';
-let mapWidth = 300;
-let mapHeight = 220;
-
-const rand = (a,b) =>
-  Math.floor(Math.random()*(b-a+1))+a;
-
-const clamp = (v,a,b) =>
-  Math.max(a,Math.min(b,v));
-
-const inside = (x,y) =>
-  x>=0 && y>=0 && x<mapWidth && y<mapHeight;
-
-const tileAt = (x,y) =>
-  inside(x,y) ? map[y][x] : null;
-
-
-/* =========================================================
-   ROZMIARY ŚWIATA
-   ========================================================= */
-
-function setupWorldSizes() {
-  const select = $('worldSize');
-  if (!select) return;
-
-  select.innerHTML = `
-    <option value="180">Mały · 180 × 130</option>
-    <option value="300" selected>Średni · 300 × 220</option>
-    <option value="500">Duży · 500 × 360</option>
-    <option value="700">Ogromny · 700 × 500</option>
-  `;
-}
-
-
-/* =========================================================
-   PODSTAWOWE DANE ŚWIATA
-   ========================================================= */
-
-function makeTile(type='grass') {
-  return {
-    type,
-    fire:0,
-    owner:null
-  };
-}
-
-function emptyWorld(w=mapWidth,h=mapHeight) {
-  mapWidth = w;
-  mapHeight = h;
-
-  map = Array.from(
-    {length:h},
-    () => Array.from(
-      {length:w},
-      () => makeTile('water')
-    )
-  );
-
-  entities = [];
-  buildings = [];
-  kingdoms = [];
-
-  day = 1;
-  hour = 8;
-  year = 1;
-  tick = 0;
-
-  season = 'Lato';
-  weather = 'Słonecznie';
-
-  gold = 1000;
-  wood = 250;
-  happiness = 100;
-
-  selected = null;
-  paused = false;
-
-  world = {
-    seed:Math.random().toString(36).slice(2,10),
-    created:Date.now(),
-    version:12
-  };
-}
-
-
-/* =========================================================
-   GENERATOR TERENU
-   ========================================================= */
-
-function noise(x,y) {
-  const a = Math.sin(x*.115 + Math.cos(y*.071)*2.1)*.52;
-  const b = Math.cos(y*.13 - x*.041)*.28;
-  const c = Math.sin((x+y)*.047)*.2;
-
-  return a+b+c;
-}
-
-function continentScore(x,y,c) {
-  const dx = (x-c.x)/c.rx;
-  const dy = (y-c.y)/c.ry;
-
-  return 1-Math.sqrt(dx*dx+dy*dy);
-}
-
-function generateWorld(w=mapWidth,h=mapHeight) {
-  w = clamp(Math.floor(w),100,900);
-  h = Math.max(80,Math.round(w*.714));
-
-  emptyWorld(w,h);
-
-  /*
-    Kilka kontynentów o różnych kształtach.
-    Współrzędne są proporcjonalne do rozmiaru mapy,
-    więc generator działa również dla ogromnych światów.
-  */
-
-  const continents = [
-    {x:w*.23,y:h*.30,rx:w*.20,ry:h*.30},
-    {x:w*.59,y:h*.51,rx:w*.29,ry:h*.37},
-    {x:w*.84,y:h*.22,rx:w*.13,ry:h*.19},
-    {x:w*.17,y:h*.81,rx:w*.12,ry:h*.15},
-    {x:w*.82,y:h*.82,rx:w*.16,ry:h*.13}
-  ];
-
-  for(let y=0;y<h;y++) {
-    for(let x=0;x<w;x++) {
-
-      let land = -10;
-
-      for(const c of continents) {
-        land = Math.max(
-          land,
-          continentScore(x,y,c)
-        );
-      }
-
-      const n = noise(x*.72,y*.72);
-      const detail = land+n*.23;
-
-      let type = 'water';
-
-      if(detail>.12) type='grass';
-      else if(detail>.015) type='sand';
-
-      if(type==='grass') {
-        const climate =
-          Math.sin(x*.035)+Math.cos(y*.047);
-
-        if(n>.48 && climate>.05) {
-          type='mountain';
-        } else if(n<-.18) {
-          type='forest';
-        } else if(climate<-.9) {
-          type='snow';
-        }
-      }
-
-      map[y][x] = makeTile(type);
-    }
-  }
-
-  generateRivers(w,h);
-  generateLakes(w,h);
-  generateForests(w,h);
-  generateStartingCivilization(w,h);
-  generateWildlife(w,h);
-
-  camera = {x:0,y:0};
-  zoom = 1;
-
-  undoStack = [];
-  redoStack = [];
-
-  updateUI();
-  render();
-
-  notify(
-    `🌍 Wygenerowano świat ${w} × ${h}!`
-  );
-}
-
-
-/* =========================================================
-   RZEKI
-   ========================================================= */
-
-function generateRivers(w,h) {
-
-  const riverCount = Math.max(
-    3,
-    Math.floor(w/180)
-  );
-
-  for(let river=0;river<riverCount;river++) {
-
-    let x = Math.floor(
-      w*(.18+Math.random()*.64)
-    );
-
-    const startY = rand(
-      Math.floor(h*.08),
-      Math.floor(h*.25)
-    );
-
-    const endY = rand(
-      Math.floor(h*.72),
-      Math.floor(h*.94)
-    );
-
-    for(let y=startY;y<endY;y++) {
-
-      x += rand(-1,1);
-
-      x = clamp(
-        x,
-        Math.floor(w*.04),
-        Math.floor(w*.96)
-      );
-
-      const width = Math.random()<.12 ? 2 : 1;
-
-      for(let d=-width;d<=width;d++) {
-        const t = tileAt(x+d,y);
-
-        if(t && t.type!=='water') {
-          t.type='water';
-        }
-      }
-    }
-  }
-}
-
-
-/* =========================================================
-   JEZIORA I MAŁE WYSPY
-   ========================================================= */
-
-function generateLakes(w,h) {
-
-  const lakeCount = Math.max(
-    18,
-    Math.floor(w*h/4500)
-  );
-
-  for(let n=0;n<lakeCount;n++) {
-
-    const cx = rand(5,w-6);
-    const cy = rand(5,h-6);
-    const radius = rand(2,Math.max(3,Math.floor(w/90)));
-
-    for(let y=cy-radius;y<=cy+radius;y++) {
-      for(let x=cx-radius;x<=cx+radius;x++) {
-
-        const t = tileAt(x,y);
-        if(!t) continue;
-
-        const distance =
-          (x-cx)*(x-cx)+(y-cy)*(y-cy);
-
-        if(
-          distance<radius*radius &&
-          Math.random()>.15 &&
-          t.type!=='water'
-        ) {
-          t.type='water';
-        }
-      }
-    }
-  }
-}
-
-
-/* =========================================================
-   LASY I DRZEWA
-   ========================================================= */
-
-function generateForests(w,h) {
-
-  const maxTrees = Math.min(
-    6500,
-    Math.floor(w*h*.025)
-  );
-
-  let trees = 0;
-
-  for(let y=0;y<h;y++) {
-    for(let x=0;x<w;x++) {
-
-      if(trees>=maxTrees) return;
-
-      const t = tileAt(x,y);
-      if(!t) continue;
-
-      const chance =
-        t.type==='forest' ? .12 :
-        t.type==='grass' ? .018 :
-        0;
-
-      if(Math.random()<chance) {
-        if(addEntity('tree',x,y,{wild:true})) {
-          trees++;
-        }
-      }
-    }
-  }
-}
-
-
-/* =========================================================
-   STARTOWA CYWILIZACJA
-   ========================================================= */
-
-function generateStartingCivilization(w,h) {
-
-  const start = findLand(
-    Math.floor(w*.58),
-    Math.floor(h*.52),
-    Math.max(15,Math.floor(w*.035))
-  );
-
-  if(!start) return;
-
-  const kingdom = createKingdom('Królestwo Świtu');
-
-  for(let i=0;i<7;i++) {
-    const p = findLand(start.x,start.y,5);
-
-    if(p) {
-      addEntity('human',p.x,p.y,{
-        kingdom:kingdom.id
-      });
-    }
-  }
-
-  addBuilding(
-    'house',
-    start.x,
-    start.y,
-    kingdom.id
-  );
-
-  addBuilding(
-    'farm',
-    start.x+2,
-    start.y,
-    kingdom.id
-  );
-
-  addBuilding(
-    'house',
-    start.x-2,
-    start.y+1,
-    kingdom.id
-  );
-
-  addBuilding(
-    'castle',
-    start.x,
-    start.y-3,
-    kingdom.id
-  );
-
-  for(let i=0;i<5;i++) {
-    const p = findLand(start.x+4,start.y+3,7);
-
-    if(p) addEntity('cow',p.x,p.y,{});
-  }
-}
-
-
-/* =========================================================
-   DZIKIE ZWIERZĘTA
-   ========================================================= */
-
-function generateWildlife(w,h) {
-
-  const animalCount = Math.min(
-    180,
-    Math.floor(w*h/1100)
-  );
-
-  for(let i=0;i<animalCount;i++) {
-
-    const p = findLand(
-      rand(2,w-3),
-      rand(2,h-3),
-      Math.max(8,Math.floor(w*.025))
-    );
-
-    if(!p) continue;
-
-    const roll = Math.random();
-
-    const type =
-      roll<.42 ? 'rabbit' :
-      roll<.70 ? 'wolf' :
-      roll<.86 ? 'sheep' :
-      'cow';
-
-    addEntity(type,p.x,p.y,{});
-  }
-}
-
-
-/* =========================================================
-   ZNAJDOWANIE LĄDU
-   ========================================================= */
-
-function findLand(x,y,r=8) {
-
-  for(let i=0;i<240;i++) {
-
-    const xx = clamp(
-      x+rand(-r,r),
-      1,
-      mapWidth-2
-    );
-
-    const yy = clamp(
-      y+rand(-r,r),
-      1,
-      mapHeight-2
-    );
-
-    const t = tileAt(xx,yy);
-
-    if(
-      t &&
-      ['grass','forest','sand','road'].includes(t.type) &&
-      !entityAt(xx,yy) &&
-      !buildingAt(xx,yy)
-    ) {
-      return {x:xx,y:yy};
-    }
-  }
-
-  return null;
-}
-
-
-/* =========================================================
-   KRÓLESTWA, ISTOTY I BUDYNKI
-   ========================================================= */
-
-function createKingdom(name) {
-
-  const id = 'k'+Math.random().toString(36).slice(2,9);
-
-  const palette = [
-    '#d95d54',
-    '#4f9bd7',
-    '#d4a83c',
-    '#8e6acb',
-    '#48a878',
-    '#d47cae',
-    '#54b9b0',
-    '#a5a84c'
-  ];
-
-  const kingdom = {
-    id,
-    name,
-    color:palette[kingdoms.length%palette.length],
-    population:0,
-    food:25,
-    territory:[],
-    king:null,
-    age:0
+  'use strict';
+
+  const $ = id => document.getElementById(id);
+  const canvas = $('world');
+  const ctx = canvas.getContext('2d');
+  const mini = $('miniMap');
+  const mctx = mini ? mini.getContext('2d') : null;
+
+  const TILE = 24;
+
+  const TERRAIN = {
+    grass: '#57994b',
+    water: '#277db0',
+    sand: '#cbb36c',
+    forest: '#326f43',
+    mountain: '#777f87',
+    snow: '#d7e5e9',
+    road: '#92734f'
   };
 
-  kingdoms.push(kingdom);
+  const SEASONS = ['Wiosna', 'Lato', 'Jesień', 'Zima'];
+  const WEATHER = ['Słonecznie', 'Pochmurno', 'Deszczowo', 'Wietrznie', 'Burza'];
 
-  return kingdom;
-}
+  // ========== STATE ==========
+  let map = [];
+  let entities = [];
+  let buildings = [];
+  let kingdoms = [];
+  let world = null;
 
-function addEntity(type,x,y,extra={}) {
+  let selected = null;
+  let currentTool = 'grass';
+  let brush = 1;
 
-  if(!inside(x,y)) return null;
+  let camera = { x: 0, y: 0 };
+  let zoom = 1;
 
-  const entity = {
-    id:'e'+Math.random().toString(36).slice(2),
-    type,
-    x,
-    y,
-    age:0,
-    hunger:0,
-    health:100,
-    energy:100,
-    happiness:80,
-    moveWait:rand(0,4),
+  let paused = false;
+  let speed = 1;
+  let tick = 0;
+  let day = 1;
+  let hour = 8;
+  let year = 1;
+  let season = 'Lato';
+  let weather = 'Słonecznie';
 
-    // Pozycja logiczna jest całkowita, wizualna płynnie się zmienia.
-    visualX:x,
-    visualY:y,
-    moveFromX:x,
-    moveFromY:y,
-    moveToX:x,
-    moveToY:y,
-    moveProgress:1,
-    moveDuration:520,
+  let gold = 1000;
+  let wood = 250;
+  let food = 40;
+  let happiness = 100;
 
-    behavior:'wander',
-    behaviorTimer:0,
-    homeX:x,
-    homeY:y,
+  let showGrid = false;
+  let drawing = false;
+  let panning = false;
+  let spaceDown = false;
+  let lastPointer = { x: 0, y: 0 };
 
-    name:type==='human'
-      ? NAMES[rand(0,NAMES.length-1)]
-      : '',
-    kingdom:extra.kingdom||null,
-    wild:!!extra.wild,
-    alive:true
-  };
+  let undoStack = [];
+  let redoStack = [];
+  let toastTimer = 0;
+  let animationFrame = 0;
 
-  entities.push(entity);
+  let worldName = 'Kraina Piotrka';
+  let mapWidth = 300;
+  let mapHeight = 220;
 
-  if(type==='human' && entity.kingdom) {
+  // ========== HELPERS ==========
+  const rand = (a, b) => Math.floor(Math.random() * (b - a + 1)) + a;
+  const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+  const inside = (x, y) => x >= 0 && y >= 0 && x < mapWidth && y < mapHeight;
+  const tileAt = (x, y) => inside(x, y) ? map[y][x] : null;
 
-    const kingdom = kingdoms.find(
-      k=>k.id===entity.kingdom
-    );
-
-    if(kingdom) {
-      kingdom.population++;
-
-      if(!kingdom.king) {
-        kingdom.king=entity.id;
-      }
-    }
+  function makeTile(type = 'grass') {
+    return { type, fire: 0, owner: null };
   }
 
-  return entity;
-}
+  function entityAt(x, y) {
+    return entities.find(e => e.alive && Math.floor(e.x) === x && Math.floor(e.y) === y) || null;
+  }
 
-function addBuilding(type,x,y,kingdomId=null) {
+  function buildingAt(x, y) {
+    return buildings.find(b => b.x === x && b.y === y) || null;
+  }
 
-  if(!inside(x,y)) return null;
+  function passable(x, y) {
+    if (!inside(x, y)) return false;
+    const t = map[y][x];
+    if (!t) return false;
+    if (['water', 'mountain'].includes(t.type)) return false;
+    if (buildingAt(x, y)) return false;
+    return true;
+  }
 
-  const terrain = tileAt(x,y);
-
-  if(
-    !terrain ||
-    !['grass','forest','sand','road'].includes(terrain.type) ||
-    buildingAt(x,y)
-  ) {
+  function findLand(x, y, r = 8) {
+    for (let i = 0; i < 260; i++) {
+      const xx = clamp(x + rand(-r, r), 1, mapWidth - 2);
+      const yy = clamp(y + rand(-r, r), 1, mapHeight - 2);
+      const t = tileAt(xx, yy);
+      if (t && ['grass', 'forest', 'sand', 'road'].includes(t.type) && !entityAt(xx, yy) && !buildingAt(xx, yy)) {
+        return { x: xx, y: yy };
+      }
+    }
     return null;
   }
 
-  const building = {
-    id:'b'+Math.random().toString(36).slice(2),
-    type,
-    x,
-    y,
-    kingdom:kingdomId,
-    health:100,
-    level:1
-  };
-
-  buildings.push(building);
-
-  terrain.owner=kingdomId;
-
-  return building;
-}
-
-function entityAt(x,y) {
-  return entities.find(
-    e=>e.alive && e.x===x && e.y===y
-  );
-}
-
-function buildingAt(x,y) {
-  return buildings.find(
-    b=>b.x===x && b.y===y
-  );
-}
-
-
-/* =========================================================
-   COFANIE I PONAWIANIE
-   ========================================================= */
-
-function saveHistory() {
-
-  undoStack.push(JSON.stringify({
-    map,
-    entities,
-    buildings,
-    kingdoms,
-    gold,
-    wood,
-    happiness
-  }));
-
-  if(undoStack.length>20) {
-    undoStack.shift();
+  // ========== STATE OBJECT (for modules) ==========
+  function getState() {
+    return {
+      map, entities, buildings, kingdoms, world,
+      mapWidth, mapHeight, tick, day, hour, year,
+      gold, wood, food,
+      tileAt, entityAt, buildingAt, passable, findLand, inside,
+      addEntity, addBuilding, killEntity, createKingdom,
+      emit: notify
+    };
   }
 
-  redoStack=[];
-}
+  // ========== WORLD GENERATION ==========
+  function emptyWorld(w = mapWidth, h = mapHeight) {
+    mapWidth = w;
+    mapHeight = h;
 
-function restoreState(raw) {
-
-  const state = JSON.parse(raw);
-
-  map = state.map;
-  entities = state.entities;
-
-  entities.forEach(entity=>{
-    if(entity.type==='tree') return;
-
-    entity.visualX=Number.isFinite(entity.visualX)?entity.visualX:entity.x;
-    entity.visualY=Number.isFinite(entity.visualY)?entity.visualY:entity.y;
-    entity.moveFromX=Number.isFinite(entity.moveFromX)?entity.moveFromX:entity.x;
-    entity.moveFromY=Number.isFinite(entity.moveFromY)?entity.moveFromY:entity.y;
-    entity.moveToX=Number.isFinite(entity.moveToX)?entity.moveToX:entity.x;
-    entity.moveToY=Number.isFinite(entity.moveToY)?entity.moveToY:entity.y;
-    entity.moveProgress=Number.isFinite(entity.moveProgress)?entity.moveProgress:1;
-    entity.moveDuration=entity.moveDuration||550;
-  });
-
-  buildings = state.buildings;
-  kingdoms = state.kingdoms;
-
-  gold = state.gold;
-  wood = state.wood;
-  happiness = state.happiness;
-
-  mapHeight = map.length;
-  mapWidth = map[0].length;
-
-  updateUI();
-  render();
-}
-
-function undo() {
-
-  if(!undoStack.length) {
-    return notify('Nie ma czego cofnąć.');
-  }
-
-  redoStack.push(JSON.stringify({
-    map,entities,buildings,kingdoms,gold,wood,happiness
-  }));
-
-  restoreState(undoStack.pop());
-}
-
-function redo() {
-
-  if(!redoStack.length) {
-    return notify('Nie ma czego ponowić.');
-  }
-
-  undoStack.push(JSON.stringify({
-    map,entities,buildings,kingdoms,gold,wood,happiness
-  }));
-
-  restoreState(redoStack.pop());
-}
-
-
-/* =========================================================
-   NARZĘDZIA GRACZA
-   ========================================================= */
-
-function setTool(tool) {
-
-  currentTool=tool;
-
-  document.querySelectorAll('[data-tool]').forEach(button=>{
-    button.classList.toggle(
-      'active',
-      button.dataset.tool===tool
+    map = Array.from({ length: h }, () =>
+      Array.from({ length: w }, () => makeTile('water'))
     );
-  });
 
-  notify('Wybrano moc: '+toolName(tool));
-}
+    entities = [];
+    buildings = [];
+    kingdoms = [];
 
-function toolName(tool) {
+    day = 1;
+    hour = 8;
+    year = 1;
+    tick = 0;
+    season = 'Lato';
+    weather = 'Słonecznie';
+    gold = 1000;
+    wood = 250;
+    food = 40;
+    happiness = 100;
+    selected = null;
+    paused = false;
 
-  const names = {
-    grass:'Trawa',
-    water:'Woda',
-    sand:'Piasek',
-    forest:'Las',
-    mountain:'Góry',
-    snow:'Śnieg',
-    human:'Człowiek',
-    cow:'Krowa',
-    sheep:'Owca',
-    wolf:'Wilk',
-    rabbit:'Królik',
-    tree:'Drzewo',
-    house:'Dom',
-    village:'Wioska',
-    castle:'Zamek',
-    farm:'Farma',
-    road:'Droga',
-    erase:'Gumka',
-    fire:'Ogień',
-    lightning:'Piorun',
-    bomb:'Wybuch',
-    heal:'Uzdrowienie'
-  };
-
-  return names[tool]||tool;
-}
-
-function applyBrush(cx,cy,action) {
-
-  const radius = Math.floor((brush-1)/2);
-
-  for(let y=cy-radius;y<=cy+radius;y++) {
-    for(let x=cx-radius;x<=cx+radius;x++) {
-      if(inside(x,y)) action(x,y);
-    }
+    world = {
+      seed: Math.random().toString(36).slice(2, 10),
+      created: Date.now(),
+      version: 15,
+      wars: []
+    };
   }
-}
 
-function useTool(x,y) {
+  function noise(x, y) {
+    const a = Math.sin(x * 0.115 + Math.cos(y * 0.071) * 2.1) * 0.52;
+    const b = Math.cos(y * 0.13 - x * 0.041) * 0.28;
+    const c = Math.sin((x + y) * 0.047) * 0.2;
+    return a + b + c;
+  }
 
-  if(!inside(x,y)) return;
+  function continentScore(x, y, c) {
+    const dx = (x - c.x) / c.rx;
+    const dy = (y - c.y) / c.ry;
+    return 1 - Math.sqrt(dx * dx + dy * dy);
+  }
 
-  if(
-    ['fire','lightning','bomb','heal'].includes(currentTool)
-  ) {
+  function generateWorld(w = mapWidth, h = mapHeight) {
+    w = clamp(Math.floor(w), 100, 900);
+    h = Math.max(80, Math.round(w * 0.714));
 
-    saveHistory();
+    emptyWorld(w, h);
 
-    if(currentTool==='fire') {
-      applyBrush(x,y,(xx,yy)=>{
-        tileAt(xx,yy).fire=100;
-      });
-    }
+    const continents = [
+      { x: w * 0.23, y: h * 0.30, rx: w * 0.20, ry: h * 0.30 },
+      { x: w * 0.59, y: h * 0.51, rx: w * 0.29, ry: h * 0.37 },
+      { x: w * 0.84, y: h * 0.22, rx: w * 0.13, ry: h * 0.19 },
+      { x: w * 0.17, y: h * 0.81, rx: w * 0.12, ry: h * 0.15 },
+      { x: w * 0.82, y: h * 0.82, rx: w * 0.16, ry: h * 0.13 }
+    ];
 
-    if(currentTool==='lightning') {
+    for (let y = 0; y < h; y++) {
+      for (let x = 0; x < w; x++) {
+        let land = -10;
+        for (const c of continents) {
+          land = Math.max(land, continentScore(x, y, c));
+        }
+        const n = noise(x * 0.72, y * 0.72);
+        const detail = land + n * 0.23;
+        let type = 'water';
 
-      tileAt(x,y).fire=100;
+        if (detail > 0.12) type = 'grass';
+        else if (detail > 0.015) type = 'sand';
 
-      const nearby = entities
-        .filter(e=>e.alive)
-        .filter(e=>
-          Math.abs(e.x-x)<5 &&
-          Math.abs(e.y-y)<5
-        )
-        .slice(0,5);
-
-      nearby.forEach(e=>{
-        e.health-=rand(35,80);
-      });
-    }
-
-    if(currentTool==='bomb') {
-
-      applyBrush(x,y,(xx,yy)=>{
-
-        const tile = tileAt(xx,yy);
-
-        tile.type='sand';
-        tile.fire=0;
-
-        const entity = entityAt(xx,yy);
-        if(entity) entity.health=0;
-
-        const building = buildingAt(xx,yy);
-        if(building) building.health=0;
-      });
-    }
-
-    if(currentTool==='heal') {
-
-      applyBrush(x,y,(xx,yy)=>{
-
-        const entity = entityAt(xx,yy);
-
-        if(entity) {
-          entity.health=100;
-          entity.hunger=0;
+        if (type === 'grass') {
+          const climate = Math.sin(x * 0.035) + Math.cos(y * 0.047);
+          if (n > 0.48 && climate > 0.05) type = 'mountain';
+          else if (n < -0.18) type = 'forest';
+          else if (climate < -0.9) type = 'snow';
         }
 
-        tileAt(xx,yy).fire=0;
-      });
+        map[y][x] = makeTile(type);
+      }
     }
 
+    generateRivers(w, h);
+    generateLakes(w, h);
+    generateForests(w, h);
+    generateStartingCivilization(w, h);
+    generateWildlife(w, h);
+
+    camera = { x: 0, y: 0 };
+    zoom = 1;
+    undoStack = [];
+    redoStack = [];
+
+    updateUI();
+    render();
+    notify(`🌍 Wygenerowano świat ${w} × ${h}!`);
+  }
+
+  function generateRivers(w, h) {
+    const riverCount = Math.max(3, Math.floor(w / 180));
+    for (let river = 0; river < riverCount; river++) {
+      let x = Math.floor(w * (0.18 + Math.random() * 0.64));
+      const startY = rand(Math.floor(h * 0.08), Math.floor(h * 0.25));
+      const endY = rand(Math.floor(h * 0.72), Math.floor(h * 0.94));
+
+      for (let y = startY; y < endY; y++) {
+        x += rand(-1, 1);
+        x = clamp(x, Math.floor(w * 0.04), Math.floor(w * 0.96));
+        const width = Math.random() < 0.12 ? 2 : 1;
+        for (let d = -width; d <= width; d++) {
+          const t = tileAt(x + d, y);
+          if (t && t.type !== 'water') t.type = 'water';
+        }
+      }
+    }
+  }
+
+  function generateLakes(w, h) {
+    const lakeCount = Math.max(18, Math.floor(w * h / 4500));
+    for (let n = 0; n < lakeCount; n++) {
+      const cx = rand(5, w - 6);
+      const cy = rand(5, h - 6);
+      const radius = rand(2, Math.max(3, Math.floor(w / 90)));
+      for (let y = cy - radius; y <= cy + radius; y++) {
+        for (let x = cx - radius; x <= cx + radius; x++) {
+          const t = tileAt(x, y);
+          if (!t) continue;
+          const distance = (x - cx) * (x - cx) + (y - cy) * (y - cy);
+          if (distance < radius * radius && Math.random() > 0.15 && t.type !== 'water') {
+            t.type = 'water';
+          }
+        }
+      }
+    }
+  }
+
+  function generateForests(w, h) {
+    const maxTrees = Math.min(6500, Math.floor(w * h * 0.025));
+    let trees = 0;
+    for (let y = 0; y < h; y++) {
+      for (let x = 0; x < w; x++) {
+        if (trees >= maxTrees) return;
+        const t = tileAt(x, y);
+        if (!t) continue;
+        const chance = t.type === 'forest' ? 0.12 : t.type === 'grass' ? 0.018 : 0;
+        if (Math.random() < chance) {
+          if (addEntity('tree', x, y, { wild: true })) trees++;
+        }
+      }
+    }
+  }
+
+  function generateStartingCivilization(w, h) {
+    const start = findLand(Math.floor(w * 0.58), Math.floor(h * 0.52), Math.max(15, Math.floor(w * 0.035)));
+    if (!start) return;
+
+    const kingdom = createKingdom('Królestwo Świtu');
+
+    for (let i = 0; i < 8; i++) {
+      const p = findLand(start.x, start.y, 5);
+      if (p) addEntity('human', p.x, p.y, { kingdom: kingdom.id });
+    }
+
+    addBuilding('house', start.x, start.y, kingdom.id);
+    addBuilding('farm', start.x + 2, start.y, kingdom.id);
+    addBuilding('house', start.x - 2, start.y + 1, kingdom.id);
+    addBuilding('castle', start.x, start.y - 3, kingdom.id);
+
+    for (let i = 0; i < 5; i++) {
+      const p = findLand(start.x + 4, start.y + 3, 7);
+      if (p) addEntity('cow', p.x, p.y, {});
+    }
+  }
+
+  function generateWildlife(w, h) {
+    const animalCount = Math.min(180, Math.floor(w * h / 1100));
+    for (let i = 0; i < animalCount; i++) {
+      const p = findLand(rand(2, w - 3), rand(2, h - 3), Math.max(8, Math.floor(w * 0.025)));
+      if (!p) continue;
+      const roll = Math.random();
+      const type = roll < 0.42 ? 'rabbit' : roll < 0.70 ? 'wolf' : roll < 0.86 ? 'sheep' : 'cow';
+      addEntity(type, p.x, p.y, {});
+    }
+  }
+
+  // ========== KINGDOMS / ENTITIES / BUILDINGS ==========
+  function createKingdom(name) {
+    const k = {
+      id: Math.random().toString(36).slice(2, 9),
+      name: name || 'Królestwo',
+      color: '#' + Math.floor(Math.random() * 0xffffff).toString(16).padStart(6, '0'),
+      food: 35,
+      morale: 80,
+      gold: 25,
+      population: 0,
+      age: 0,
+      relations: {},
+      alliances: [],
+      wars: [],
+      king: null
+    };
+    kingdoms.push(k);
+    return k;
+  }
+
+  function addEntity(type, x, y, extra = {}) {
+    if (!inside(x, y)) return null;
+    if (entityAt(x, y) && type !== 'tree') return null;
+
+    let entity;
+    if (window.PixelCreatures && window.PixelCreatures.createCreature) {
+      entity = window.PixelCreatures.createCreature(type, x, y, extra);
+    } else {
+      // fallback
+      entity = {
+        id: Math.random().toString(36).slice(2, 10),
+        type, name: type, x, y, px: x, py: y,
+        alive: true, health: 100, maxHealth: 100,
+        energy: 100, hunger: 0, age: 0,
+        kingdom: extra.kingdom || null,
+        role: null, activity: 'bezczynny',
+        traits: [], icon: '👤', color: '#ccc',
+        animal: ['cow','sheep','wolf','rabbit','dragon'].includes(type),
+        plant: type === 'tree'
+      };
+    }
+
+    entities.push(entity);
+    return entity;
+  }
+
+  function addBuilding(type, x, y, kingdomId = null) {
+    if (!inside(x, y) || buildingAt(x, y)) return null;
+    const t = tileAt(x, y);
+    if (!t || t.type === 'water' || t.type === 'mountain') return null;
+
+    const b = {
+      id: Math.random().toString(36).slice(2, 9),
+      type,
+      x, y,
+      kingdom: kingdomId,
+      health: type === 'castle' ? 300 : type === 'house' ? 120 : 80,
+      maxHealth: type === 'castle' ? 300 : type === 'house' ? 120 : 80
+    };
+    buildings.push(b);
+
+    if (t) t.owner = kingdomId;
+    return b;
+  }
+
+  function killEntity(entity) {
+    if (!entity) return;
+    entity.alive = false;
+    entity.health = 0;
+  }
+
+  function cleanDead() {
+    entities = entities.filter(e => e.alive);
+  }
+
+  // ========== TOOLS ==========
+  function setTool(tool) {
+    currentTool = tool;
+    document.querySelectorAll('.tool').forEach(btn => {
+      btn.classList.toggle('active', btn.dataset.tool === tool);
+    });
+  }
+
+  function useTool(x, y) {
+    if (!inside(x, y)) return;
+
+    const powers = ['fire','lightning','bomb','heal','meteor','tornado','plague','rain','bless'];
+    if (powers.includes(currentTool)) {
+      if (window.PixelDisasters) {
+        window.PixelDisasters.usePower(getState(), currentTool, x, y);
+      }
+      render();
+      updateUI();
+      return;
+    }
+
+    const r = brush;
+    for (let dy = -r + 1; dy < r; dy++) {
+      for (let dx = -r + 1; dx < r; dx++) {
+        if (Math.abs(dx) + Math.abs(dy) >= r && r > 1) continue;
+        const tx = x + dx;
+        const ty = y + dy;
+        if (!inside(tx, ty)) continue;
+
+        if (['grass','water','sand','forest','mountain','snow','road'].includes(currentTool)) {
+          const t = tileAt(tx, ty);
+          if (t) {
+            t.type = currentTool;
+            t.fire = 0;
+          }
+        } else if (currentTool === 'erase') {
+          const ent = entityAt(tx, ty);
+          if (ent) killEntity(ent);
+          const b = buildingAt(tx, ty);
+          if (b) buildings = buildings.filter(bb => bb.id !== b.id);
+        } else if (['human','elf','dwarf','orc','cow','sheep','wolf','rabbit','dragon','tree'].includes(currentTool)) {
+          if (!entityAt(tx, ty)) {
+            const nearest = nearestKingdom(tx, ty);
+            addEntity(currentTool, tx, ty, {
+              kingdom: ['human','elf','dwarf','orc'].includes(currentTool) ? (nearest ? nearest.id : null) : null
+            });
+          }
+        } else if (['house','village','castle','farm','barracks','temple','road'].includes(currentTool)) {
+          if (currentTool === 'road') {
+            const t = tileAt(tx, ty);
+            if (t && t.type !== 'water') t.type = 'road';
+          } else {
+            const nearest = nearestKingdom(tx, ty);
+            addBuilding(currentTool === 'village' ? 'house' : currentTool, tx, ty, nearest ? nearest.id : null);
+          }
+        }
+      }
+    }
     cleanDead();
     render();
     updateUI();
-
-    return;
   }
 
-  if(
-    ['grass','water','sand','forest','mountain','snow','road'].includes(currentTool)
-  ) {
-
-    saveHistory();
-
-    applyBrush(x,y,(xx,yy)=>{
-      const tile = tileAt(xx,yy);
-      tile.type=currentTool;
-      tile.fire=0;
-    });
-
-    render();
-    updateUI();
-
-    return;
-  }
-
-  if(currentTool==='erase') {
-
-    saveHistory();
-
-    applyBrush(x,y,(xx,yy)=>{
-
-      const entity = entityAt(xx,yy);
-      if(entity) killEntity(entity);
-
-      const building = buildingAt(xx,yy);
-
-      if(building) {
-        buildings=buildings.filter(
-          item=>item!==building
-        );
+  function nearestKingdom(x, y) {
+    let best = null, bestD = Infinity;
+    for (const k of kingdoms) {
+      const people = entities.filter(e => e.alive && e.kingdom === k.id);
+      for (const p of people) {
+        const d = Math.abs(p.x - x) + Math.abs(p.y - y);
+        if (d < bestD) {
+          bestD = d;
+          best = k;
+        }
       }
-
-      tileAt(xx,yy).fire=0;
-    });
-
-    render();
-    updateUI();
-
-    return;
+    }
+    return best;
   }
 
-  if(currentTool==='tree' || SPECIES[currentTool]) {
-
-    saveHistory();
-
-    applyBrush(x,y,(xx,yy)=>{
-
-      if(
-        !entityAt(xx,yy) &&
-        !buildingAt(xx,yy) &&
-        ['grass','forest','sand'].includes(tileAt(xx,yy).type)
-      ) {
-        addEntity(
-          currentTool,
-          xx,
-          yy,
-          {wild:currentTool==='tree'}
-        );
-      }
-    });
-
-    render();
-    updateUI();
-
-    return;
+  // ========== HISTORY (UNDO/REDO) ==========
+  function saveHistory() {
+    const snap = {
+      map: map.map(row => row.map(t => ({ ...t }))),
+      entities: entities.map(e => ({ ...e })),
+      buildings: buildings.map(b => ({ ...b })),
+      kingdoms: kingdoms.map(k => ({ ...k })),
+      gold, wood, food, day, hour, year, season, weather
+    };
+    undoStack.push(JSON.stringify(snap));
+    if (undoStack.length > 25) undoStack.shift();
+    redoStack = [];
   }
 
-  if(
-    ['house','farm','castle','village'].includes(currentTool)
-  ) {
+  function restoreState(raw) {
+    try {
+      const s = JSON.parse(raw);
+      map = s.map;
+      entities = s.entities;
+      buildings = s.buildings;
+      kingdoms = s.kingdoms;
+      gold = s.gold; wood = s.wood; food = s.food;
+      day = s.day; hour = s.hour; year = s.year;
+      season = s.season; weather = s.weather;
+      mapWidth = map[0].length;
+      mapHeight = map.length;
+      selected = null;
+      updateUI();
+      render();
+    } catch (e) {
+      console.error(e);
+    }
+  }
 
-    saveHistory();
+  function undo() {
+    if (!undoStack.length) return;
+    const current = JSON.stringify({
+      map: map.map(row => row.map(t => ({ ...t }))),
+      entities: entities.map(e => ({ ...e })),
+      buildings: buildings.map(b => ({ ...b })),
+      kingdoms: kingdoms.map(k => ({ ...k })),
+      gold, wood, food, day, hour, year, season, weather
+    });
+    redoStack.push(current);
+    restoreState(undoStack.pop());
+  }
 
-    if(currentTool==='village') {
+  function redo() {
+    if (!redoStack.length) return;
+    const current = JSON.stringify({
+      map: map.map(row => row.map(t => ({ ...t }))),
+      entities: entities.map(e => ({ ...e })),
+      buildings: buildings.map(b => ({ ...b })),
+      kingdoms: kingdoms.map(k => ({ ...k })),
+      gold, wood, food, day, hour, year, season, weather
+    });
+    undoStack.push(current);
+    restoreState(redoStack.pop());
+  }
 
-      const kingdom = createKingdom(
-        'Nowa osada '+(kingdoms.length+1)
-      );
+  // ========== RENDERING ==========
+  function screenToTile(sx, sy) {
+    const cx = canvas.clientWidth / 2;
+    const cy = canvas.clientHeight / 2;
+    const tx = Math.floor((sx - cx - camera.x) / (TILE * zoom) + mapWidth / 2);
+    const ty = Math.floor((sy - cy - camera.y) / (TILE * zoom) + mapHeight / 2);
+    return { x: tx, y: ty };
+  }
 
-      addBuilding(
-        'castle',
-        x,
-        y,
-        kingdom.id
-      );
+  function drawWorld() {
+    if (window.PixelGraphics && window.PixelGraphics.drawScene) {
+      window.PixelGraphics.drawScene({
+        canvas, ctx, map, entities, buildings, kingdoms,
+        mapWidth, mapHeight, camera, zoom, TILE,
+        animationFrame, showGrid, selected,
+        day, hour, season, weather
+      });
+    } else {
+      // Fallback simple renderer
+      ctx.fillStyle = '#0a1628';
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
 
-      for(let i=0;i<4;i++) {
+      const viewW = Math.ceil(canvas.clientWidth / (TILE * zoom)) + 2;
+      const viewH = Math.ceil(canvas.clientHeight / (TILE * zoom)) + 2;
+      const startX = Math.floor(mapWidth / 2 - camera.x / (TILE * zoom) - viewW / 2);
+      const startY = Math.floor(mapHeight / 2 - camera.y / (TILE * zoom) - viewH / 2);
 
-        const p = findLand(x,y,5);
+      for (let y = startY; y < startY + viewH; y++) {
+        for (let x = startX; x < startX + viewW; x++) {
+          if (!inside(x, y)) continue;
+          const t = map[y][x];
+          const sx = canvas.clientWidth / 2 + camera.x + (x - mapWidth / 2) * TILE * zoom;
+          const sy = canvas.clientHeight / 2 + camera.y + (y - mapHeight / 2) * TILE * zoom;
+          ctx.fillStyle = TERRAIN[t.type] || '#444';
+          ctx.fillRect(sx, sy, TILE * zoom + 0.5, TILE * zoom + 0.5);
 
-        if(p) {
-          addEntity('human',p.x,p.y,{
-            kingdom:kingdom.id
-          });
-
-          if(i<2) {
-            addBuilding(
-              'house',
-              p.x+1,
-              p.y,
-              kingdom.id
-            );
+          if (t.fire > 0) {
+            ctx.fillStyle = `rgba(255,80,0,${0.4 + Math.random() * 0.4})`;
+            ctx.fillRect(sx, sy, TILE * zoom, TILE * zoom);
           }
         }
       }
 
-    } else {
+      for (const e of entities) {
+        if (!e.alive) continue;
+        const sx = canvas.clientWidth / 2 + camera.x + (e.x - mapWidth / 2) * TILE * zoom;
+        const sy = canvas.clientHeight / 2 + camera.y + (e.y - mapHeight / 2) * TILE * zoom;
+        ctx.font = `${Math.max(10, 14 * zoom)}px serif`;
+        ctx.textAlign = 'center';
+        ctx.fillText(e.icon || '👤', sx + TILE * zoom / 2, sy + TILE * zoom * 0.7);
+      }
 
-      addBuilding(
-        currentTool,
-        x,
-        y,
-        nearestKingdom(x,y)
-      );
+      for (const b of buildings) {
+        const sx = canvas.clientWidth / 2 + camera.x + (b.x - mapWidth / 2) * TILE * zoom;
+        const sy = canvas.clientHeight / 2 + camera.y + (b.y - mapHeight / 2) * TILE * zoom;
+        const icons = { house: '🏠', castle: '🏰', farm: '🌾', barracks: '⚔️', temple: '⛪' };
+        ctx.font = `${Math.max(12, 16 * zoom)}px serif`;
+        ctx.textAlign = 'center';
+        ctx.fillText(icons[b.type] || '🏠', sx + TILE * zoom / 2, sy + TILE * zoom * 0.7);
+      }
+    }
+  }
+
+  function drawMiniMap() {
+    if (!mctx || !mini) return;
+    const mw = mini.width;
+    const mh = mini.height;
+    mctx.fillStyle = '#071018';
+    mctx.fillRect(0, 0, mw, mh);
+
+    const sx = mw / mapWidth;
+    const sy = mh / mapHeight;
+
+    for (let y = 0; y < mapHeight; y += 2) {
+      for (let x = 0; x < mapWidth; x += 2) {
+        const t = map[y][x];
+        if (!t) continue;
+        mctx.fillStyle = TERRAIN[t.type] || '#333';
+        mctx.fillRect(x * sx, y * sy, sx * 2 + 0.5, sy * 2 + 0.5);
+      }
     }
 
+    // Kingdoms
+    for (const e of entities) {
+      if (!e.alive || !e.kingdom) continue;
+      const k = kingdoms.find(kk => kk.id === e.kingdom);
+      if (k) {
+        mctx.fillStyle = k.color;
+        mctx.fillRect(e.x * sx, e.y * sy, 2, 2);
+      }
+    }
+  }
+
+  function render() {
+    drawWorld();
+    drawMiniMap();
+  }
+
+  function resize() {
+    const dpr = window.devicePixelRatio || 1;
+    canvas.width = canvas.clientWidth * dpr;
+    canvas.height = canvas.clientHeight * dpr;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     render();
-    updateUI();
   }
-}
 
-function nearestKingdom(x,y) {
+  // ========== UI ==========
+  function notify(message) {
+    const toast = $('toast');
+    if (!toast) return;
+    toast.textContent = message;
+    toast.classList.add('show');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => toast.classList.remove('show'), 3200);
+  }
 
-  let best=null;
-  let distance=Infinity;
+  function updateUI() {
+    const pop = entities.filter(e => e.alive && !e.animal && !e.plant).length;
+    const liveKingdoms = kingdoms.filter(k => entities.some(e => e.alive && e.kingdom === k.id));
 
-  for(const entity of entities) {
+    if ($('gold')) $('gold').textContent = Math.floor(gold).toLocaleString('pl');
+    if ($('wood')) $('wood').textContent = Math.floor(wood).toLocaleString('pl');
+    if ($('food')) $('food').textContent = Math.floor(food).toLocaleString('pl');
+    if ($('population')) $('population').textContent = pop;
+    if ($('kingdoms')) $('kingdoms').textContent = liveKingdoms.length;
 
-    if(entity.type!=='human' || !entity.kingdom) {
-      continue;
+    if ($('dateLabel')) $('dateLabel').textContent = `Dzień ${day} · ${String(hour).padStart(2, '0')}:00`;
+    if ($('temperature')) {
+      const temp = season === 'Zima' ? rand(-5, 8) : season === 'Lato' ? rand(18, 32) : rand(8, 20);
+      $('temperature').textContent = temp + '°C';
+    }
+    if ($('weatherIcon')) {
+      const icons = { 'Słonecznie': '☀️', 'Pochmurno': '⛅', 'Deszczowo': '🌧️', 'Wietrznie': '💨', 'Burza': '⛈️' };
+      $('weatherIcon').textContent = icons[weather] || '☀️';
+    }
+    if ($('worldNameLabel')) $('worldNameLabel').textContent = worldName;
+    if ($('mapSizeLabel')) $('mapSizeLabel').textContent = `${mapWidth} × ${mapHeight}`;
+    if ($('worldAgeLabel')) $('worldAgeLabel').textContent = year;
+    if ($('seasonLabel')) $('seasonLabel').textContent = season;
+
+    // Kingdom list
+    const list = $('kingdomList');
+    if (list) {
+      list.innerHTML = liveKingdoms.map(k => {
+        const p = entities.filter(e => e.alive && e.kingdom === k.id).length;
+        return `<div class="kingdom-item" style="border-left:3px solid ${k.color}">
+          <b>${k.name}</b> · ${p} os. · 🍖 ${Math.floor(k.food || 0)}
+        </div>`;
+      }).join('') || '<div class="muted">Brak królestw</div>';
     }
 
-    const d =
-      Math.abs(entity.x-x)+Math.abs(entity.y-y);
-
-    if(d<distance) {
-      best=entity.kingdom;
-      distance=d;
-    }
+    updateSelected();
   }
 
-  return distance<12 ? best : null;
-}
-
-function killEntity(entity) {
-
-  entity.alive=false;
-
-  if(entity.type==='human' && entity.kingdom) {
-
-    const kingdom = kingdoms.find(
-      k=>k.id===entity.kingdom
-    );
-
-    if(kingdom) {
-      kingdom.population=Math.max(
-        0,
-        kingdom.population-1
-      );
-    }
-  }
-}
-
-function cleanDead() {
-
-  entities=entities.filter(
-    e=>e.alive && e.health>0
-  );
-
-  buildings=buildings.filter(
-    b=>b.health>0
-  );
-}
-
-
-/* =========================================================
-   KAMERA I POZYCJE
-   ========================================================= */
-
-function screenToTile(sx,sy) {
-
-  const wx =
-    (sx-canvas.clientWidth/2-camera.x)/zoom+
-    mapWidth*TILE/2;
-
-  const wy =
-    (sy-canvas.clientHeight/2-camera.y)/zoom+
-    mapHeight*TILE/2;
-
-  return {
-    x:Math.floor(wx/TILE),
-    y:Math.floor(wy/TILE)
-  };
-}
-
-function tileToScreen(x,y) {
-
-  return {
-    x:
-      canvas.clientWidth/2+
-      camera.x+
-      (x*TILE-mapWidth*TILE/2+TILE/2)*zoom,
-
-    y:
-      canvas.clientHeight/2+
-      camera.y+
-      (y*TILE-mapHeight*TILE/2+TILE/2)*zoom
-  };
-}
-
-
-/* =========================================================
-   RYSOWANIE ŚWIATA
-   ========================================================= */
-
-function drawWorld() {
-  if(!window.PixelGraphics) return;
-
-  // Renderer dostaje pozycje wizualne; AI nadal używa całych pól e.x/e.y.
-  const renderEntities=entities.map(entity=>{
-    if(entity.type==='tree') return entity;
-    return {
-      ...entity,
-      x:Number.isFinite(entity.visualX)?entity.visualX:entity.x,
-      y:Number.isFinite(entity.visualY)?entity.visualY:entity.y
-    };
-  });
-
-  window.PixelGraphics.drawScene({
-    ctx, canvas, map,
-    entities:renderEntities,
-    buildings, kingdoms, selected,
-    camera, zoom, mapWidth, mapHeight, TILE,
-    showGrid, animationFrame, hour, day, season, weather
-  });
-}
-
-
-/* =========================================================
-   ZOPTYMALIZOWANA MINIMAPA
-   ========================================================= */
-
-function drawMiniMap() {
-
-  if(!map.length) return;
-
-  const mw=mini.width;
-  const mh=mini.height;
-
-  /*
-    Nie rysujemy każdego pola ogromnej mapy.
-    Minimapę tworzymy przez próbkowanie mapy do
-    stałej rozdzielczości 240 × 150.
-  */
-
-  const sx=mapWidth/mw;
-  const sy=mapHeight/mh;
-
-  for(let py=0;py<mh;py++) {
-
-    const mapY=Math.min(
-      mapHeight-1,
-      Math.floor(py*sy)
-    );
-
-    for(let px=0;px<mw;px++) {
-
-      const mapX=Math.min(
-        mapWidth-1,
-        Math.floor(px*sx)
-      );
-
-      const tile=map[mapY][mapX];
-
-      mctx.fillStyle=
-        TERRAIN[tile.type]||'#57994b';
-
-      mctx.fillRect(px,py,1,1);
-    }
-  }
-
-  /*
-    Zaznaczamy pozycje mieszkańców.
-    Na minimapie nie rysujemy każdego drzewa
-    i każdego zwierzęcia.
-  */
-
-  for(const entity of entities) {
-
-    if(
-      entity.type!=='human' ||
-      !entity.alive ||
-      !entity.kingdom
-    ) continue;
-
-    const kingdom=kingdoms.find(
-      k=>k.id===entity.kingdom
-    );
-
-    if(!kingdom) continue;
-
-    mctx.fillStyle=kingdom.color;
-
-    mctx.fillRect(
-      entity.x/mapWidth*mw,
-      entity.y/mapHeight*mh,
-      2,
-      2
-    );
-  }
-
-  const viewW=canvas.clientWidth/zoom/TILE;
-  const viewH=canvas.clientHeight/zoom/TILE;
-
-  const centerX=
-    mapWidth/2-camera.x/zoom/TILE;
-
-  const centerY=
-    mapHeight/2-camera.y/zoom/TILE;
-
-  mctx.strokeStyle='#ffffff';
-  mctx.lineWidth=1.5;
-
-  mctx.strokeRect(
-    (centerX-viewW/2)*mw/mapWidth,
-    (centerY-viewH/2)*mh/mapHeight,
-    viewW*mw/mapWidth,
-    viewH*mh/mapHeight
-  );
-}
-
-function render() {
-
-  if(!canvas.width) return;
-
-  drawWorld();
-  drawMiniMap();
-}
-
-function resize() {
-
-  const dpr=Math.min(
-    window.devicePixelRatio||1,
-    2
-  );
-
-  const w=canvas.clientWidth;
-  const h=canvas.clientHeight;
-
-  canvas.width=Math.floor(w*dpr);
-  canvas.height=Math.floor(h*dpr);
-
-  ctx.setTransform(dpr,0,0,dpr,0,0);
-
-  render();
-}
-
-
-/* =========================================================
-   WYBIERANIE OBIEKTÓW
-   ========================================================= */
-
-function selectAt(x,y) {
-
-  if(!inside(x,y)) return;
-
-  const entity=entityAt(x,y);
-  const building=buildingAt(x,y);
-
-  if(entity) {
-    selected={
-      kind:'entity',
-      id:entity.id,
-      x,
-      y
-    };
-  } else if(building) {
-    selected={
-      kind:'building',
-      id:building.id,
-      x,
-      y
-    };
-  } else {
-    selected={
-      kind:'tile',
-      x,
-      y
-    };
-  }
-
-  updateSelected();
-  render();
-}
-
-function updateSelected() {
-
-  const element=$('selectedInfo');
-
-  if(!selected) {
-    element.textContent=
-      'Wybierz pole lub istotę na mapie.';
-    return;
-  }
-
-  const entity =
-    selected.kind==='entity'
-      ? entities.find(e=>e.id===selected.id)
-      : null;
-
-  const building =
-    selected.kind==='building'
-      ? buildings.find(b=>b.id===selected.id)
-      : null;
-
-  if(entity) {
-
-    element.innerHTML=`
-      <b>${SPECIES[entity.type]?.icon||'🌳'}
-      ${entity.name||toolName(entity.type)}</b><br>
-      Pozycja: ${entity.x+1}, ${entity.y+1}<br>
-      Wiek: ${Math.floor(entity.age)} dni<br>
-      Zdrowie: ${Math.max(0,Math.floor(entity.health))}%<br>
-      ${
-        entity.type==='human'
-        ? 'Głód: '+Math.floor(entity.hunger)+'%<br>Energia: '+Math.floor(entity.energy)+'%'
-        : 'Dzika istota'
-      }
-    `;
-
-    return;
-  }
-
-  if(building) {
-
-    element.innerHTML=`
-      <b>${toolName(building.type)}</b><br>
-      Pozycja: ${building.x+1}, ${building.y+1}<br>
-      Wytrzymałość: ${building.health}%<br>
-      ${building.kingdom?'Należy do królestwa':'Niezależny budynek'}
-    `;
-
-    return;
-  }
-
-  const tile=tileAt(selected.x,selected.y);
-
-  if(!tile) return;
-
-  element.innerHTML=`
-    <b>Pole ${selected.x+1}, ${selected.y+1}</b><br>
-    Biom: ${toolName(tile.type)}<br>
-    ${tile.fire?'🔥 Pożar!':'Spokojny teren'}<br>
-    ${tile.owner?'Terytorium królestwa':''}
-  `;
-}
-
-
-/* =========================================================
-   AKTUALIZACJA STATYSTYK
-   ========================================================= */
-
-function updateUI() {
-
-  let humans=0;
-  let animals=0;
-  let trees=0;
-  let water=0;
-
-  for(const entity of entities) {
-
-    if(!entity.alive) continue;
-
-    if(entity.type==='human') humans++;
-    else if(entity.type==='tree') trees++;
-    else animals++;
-  }
-
-  for(let y=0;y<mapHeight;y++) {
-    for(let x=0;x<mapWidth;x++) {
-      if(map[y][x].type==='water') water++;
-    }
-  }
-
-  const villages=buildings.filter(
-    b=>b.type==='castle'
-  ).length;
-
-  $('gold').textContent=gold.toLocaleString('pl-PL');
-  $('wood').textContent=wood;
-  $('population').textContent=humans;
-  $('kingdoms').textContent=kingdoms.length;
-
-  $('creaturesStat').textContent=humans+animals;
-  $('villagesStat').textContent=villages;
-  $('treesStat').textContent=trees;
-  $('animalsStat').textContent=animals;
-
-  $('waterStat').textContent=
-    Math.round(water/(mapWidth*mapHeight)*100)+'%';
-
-  $('dateLabel').textContent=
-    `Dzień ${day} · ${String(hour).padStart(2,'0')}:00`;
-
-  $('clockLabel').textContent=
-    String(hour).padStart(2,'0')+':00';
-
-  $('yearLabel').textContent='Rok '+year;
-
-  $('season').textContent=season;
-  $('weather').textContent=weather;
-
-  $('seasonIcon').textContent=
-    season==='Zima'?'❄️':
-    season==='Jesień'?'🍂':
-    season==='Wiosna'?'🌱':'☀️';
-
-  $('weatherIcon').textContent=
-    weather==='Deszczowo'?'🌧️':
-    weather==='Śnieg'?'❄️':
-    weather==='Pochmurno'?'☁️':
-    weather==='Wietrznie'?'🌬️':'☀️';
-
-  $('temperature').textContent=
-    season==='Zima'?'−3°C':
-    season==='Lato'?'24°C':
-    season==='Wiosna'?'15°C':'10°C';
-
-  $('happiness').textContent=
-    Math.round(happiness)+'%';
-
-  $('worldName').textContent=worldName;
-
-  $('worldStatus').textContent=
-    paused?'Symulacja zatrzymana':'Świat symuluje życie';
-
-  $('liveDot').style.background=
-    paused?'#ffbf50':'#48f69b';
-
-  if(selected) updateSelected();
-}
-
-function notify(message) {
-
-  const element=$('toast');
-
-  element.textContent=message;
-  element.classList.add('show');
-
-  clearTimeout(toastTimer);
-
-  toastTimer=setTimeout(()=>{
-    element.classList.remove('show');
-  },2200);
-}
-
-
-/* =========================================================
-   SYMULACJA ŻYCIA
-   ========================================================= */
-
-function passable(x,y) {
-
-  const tile=tileAt(x,y);
-
-  return tile &&
-    ['grass','forest','sand','road','snow'].includes(tile.type) &&
-    !tile.fire;
-}
-
-function entityDistance(a,b) {
-  return Math.abs(a.x-b.x)+Math.abs(a.y-b.y);
-}
-
-function nearestEntity(entity, types, radius=12) {
-  let best=null, bestDistance=Infinity;
-
-  for(const other of entities) {
-    if(!other.alive || other===entity || !types.includes(other.type)) continue;
-
-    const d=entityDistance(entity,other);
-
-    if(d<bestDistance && d<=radius) {
-      best=other;
-      bestDistance=d;
-    }
-  }
-
-  return best;
-}
-
-function nearestBuilding(entity, type, radius=30) {
-  let best=null, bestDistance=Infinity;
-
-  for(const building of buildings) {
-    if(building.type!==type) continue;
-
-    if(entity.kingdom && building.kingdom &&
-       building.kingdom!==entity.kingdom) continue;
-
-    const d=Math.abs(building.x-entity.x)+
-      Math.abs(building.y-entity.y);
-
-    if(d<bestDistance && d<=radius) {
-      best=building;
-      bestDistance=d;
-    }
-  }
-
-  return best;
-}
-
-function canMoveTo(entity,x,y) {
-  if(!passable(x,y)) return false;
-
-  const occupant=entityAt(x,y);
-  if(occupant && occupant!==entity) return false;
-
-  if(buildingAt(x,y)) return false;
-
-  // Drzewa są przeszkodami, ale nie blokują całych lasów.
-  const tree=entities.find(e=>
-    e.alive && e.type==='tree' && e.x===x && e.y===y
-  );
-
-  return !tree;
-}
-
-function beginEntityMove(entity,x,y) {
-  if(entity.moveProgress!==undefined && entity.moveProgress<1) return false;
-  if(!canMoveTo(entity,x,y)) return false;
-
-  const dx=x-entity.x;
-  const dy=y-entity.y;
-
-  // Nie pozwalamy przecinać narożników dwóch przeszkód.
-  if(dx!==0 && dy!==0) {
-    if(!passable(entity.x+dx,entity.y) ||
-       !passable(entity.x,entity.y+dy)) return false;
-  }
-
-  entity.moveFromX=Number.isFinite(entity.visualX)
-    ? entity.visualX : entity.x;
-
-  entity.moveFromY=Number.isFinite(entity.visualY)
-    ? entity.visualY : entity.y;
-
-  entity.moveToX=x;
-  entity.moveToY=y;
-  entity.moveProgress=0;
-
-  const base={
-    human:560,
-    cow:850,
-    sheep:690,
-    rabbit:390,
-    wolf:460
-  }[entity.type]||600;
-
-  entity.moveDuration=base*(weather==='Deszczowo'?1.18:1);
-
-  entity.x=x;
-  entity.y=y;
-
-  return true;
-}
-
-function updateVisualMovement(deltaMs) {
-  if(paused) return;
-
-  const dt=Math.min(50,Math.max(0,deltaMs||16));
-
-  for(const entity of entities) {
-    if(!entity.alive || entity.type==='tree') continue;
-
-    if(!Number.isFinite(entity.visualX)) entity.visualX=entity.x;
-    if(!Number.isFinite(entity.visualY)) entity.visualY=entity.y;
-    if(!Number.isFinite(entity.moveProgress)) entity.moveProgress=1;
-
-    if(entity.moveProgress>=1) {
-      entity.visualX=entity.x;
-      entity.visualY=entity.y;
-      continue;
-    }
-
-    entity.moveProgress=Math.min(
-      1,
-      entity.moveProgress+dt/(entity.moveDuration||550)
-    );
-
-    // Łagodne przyspieszenie i wyhamowanie.
-    const t=entity.moveProgress;
-    const eased=t*t*(3-2*t);
-
-    entity.visualX=entity.moveFromX+
-      (entity.moveToX-entity.moveFromX)*eased;
-
-    entity.visualY=entity.moveFromY+
-      (entity.moveToY-entity.moveFromY)*eased;
-
-    if(t>=1) {
-      entity.visualX=entity.moveToX;
-      entity.visualY=entity.moveToY;
-    }
-  }
-}
-
-function chooseStepToward(entity,targetX,targetY) {
-  const directions=[
-    [1,0],[-1,0],[0,1],[0,-1],
-    [1,1],[-1,-1],[1,-1],[-1,1]
-  ];
-
-  const candidates=[];
-
-  for(const [dx,dy] of directions) {
-    const x=entity.x+dx;
-    const y=entity.y+dy;
-
-    if(!canMoveTo(entity,x,y)) continue;
-
-    if(dx!==0 && dy!==0 &&
-       (!passable(entity.x+dx,entity.y) ||
-        !passable(entity.x,entity.y+dy))) continue;
-
-    const terrain=tileAt(x,y)?.type;
-
-    const terrainBonus=
-      terrain==='grass' &&
-      ['cow','sheep','rabbit'].includes(entity.type) ? -.25 :
-      terrain==='road' && entity.type==='human' ? -.35 : 0;
-
-    candidates.push({
-      x,
-      y,
-      score:Math.hypot(targetX-x,targetY-y)+
-        terrainBonus+Math.random()*.22
-    });
-  }
-
-  candidates.sort((a,b)=>a.score-b.score);
-
-  return candidates[0]||null;
-}
-
-function wanderStep(entity,radius=7) {
-  const directions=[
-    [1,0],[-1,0],[0,1],[0,-1],
-    [1,1],[-1,-1],[1,-1],[-1,1]
-  ].sort(()=>Math.random()-.5);
-
-  for(const [dx,dy] of directions) {
-    const x=entity.x+dx;
-    const y=entity.y+dy;
-
-    if(Math.abs(x-(entity.homeX??entity.x))>radius ||
-       Math.abs(y-(entity.homeY??entity.y))>radius) continue;
-
-    if(!canMoveTo(entity,x,y)) continue;
-
-    if(dx!==0 && dy!==0 &&
-       (!passable(entity.x+dx,entity.y) ||
-        !passable(entity.x,entity.y+dy))) continue;
-
-    return {x,y};
-  }
-
-  return null;
-}
-
-function moveEntity(entity) {
-  if(!entity.alive || entity.type==='tree') return;
-
-  if(entity.moveProgress!==undefined && entity.moveProgress<1) return;
-  if(entity.moveWait-->0) return;
-
-  entity.moveWait=rand(0,2);
-  entity.behaviorTimer=Math.max(0,(entity.behaviorTimer||0)-1);
-
-  let target=null;
-
-  if(entity.type==='human') {
-    entity.hunger=clamp(entity.hunger+rand(1,2),0,100);
-    entity.energy=clamp(entity.energy-rand(0,1),0,100);
-
-    const farm=nearestBuilding(entity,'farm',35);
-    const house=nearestBuilding(entity,'house',35);
-
-    if(entity.hunger>48 && farm) {
-      entity.behavior='seeking-food';
-
-      const d=Math.abs(farm.x-entity.x)+
-        Math.abs(farm.y-entity.y);
-
-      if(d<=2) {
-        entity.hunger=Math.max(0,entity.hunger-42);
-        entity.happiness=clamp((entity.happiness||80)+4,0,100);
-      } else {
-        target={x:farm.x,y:farm.y};
-      }
-
-    } else if(entity.energy<28 && house) {
-      entity.behavior='resting';
-
-      const d=Math.abs(house.x-entity.x)+
-        Math.abs(house.y-entity.y);
-
-      if(d<=1) {
-        entity.energy=clamp(entity.energy+18,0,100);
-
-        if(entity.energy>75) {
-          entity.behavior='wander';
-        }
-      } else {
-        target={x:house.x,y:house.y};
-      }
-
-    } else {
-      entity.behavior='wandering';
-    }
-
-    if(entity.hunger>=100) entity.health-=2;
-    if(entity.energy<=5) entity.energy=clamp(entity.energy+8,0,100);
-
-    if(entity.hunger<35 && entity.age>18 && Math.random()<.0015) {
-      const mate=nearestEntity(entity,['human'],2);
-
-      if(mate && mate.kingdom===entity.kingdom &&
-         entity.kingdom && Math.random()<.2) {
-
-        const p=findLand(entity.x,entity.y,2);
-
-        if(p) {
-          addEntity('human',p.x,p.y,{
-            kingdom:entity.kingdom
-          });
-
-          notify('👶 W królestwie urodziło się dziecko!');
-        }
-      }
-    }
-  }
-
-  if(entity.type==='wolf') {
-    const prey=nearestEntity(entity,['rabbit','sheep'],10);
-
-    if(prey) {
-      entity.behavior='hunting';
-
-      if(entityDistance(entity,prey)<=1) {
-        killEntity(prey);
-        entity.hunger=0;
-        entity.health=Math.min(100,entity.health+12);
-      } else {
-        target={x:prey.x,y:prey.y};
-      }
-
-    } else {
-      entity.behavior='patrolling';
-    }
-  }
-
-  if(['rabbit','sheep','cow'].includes(entity.type)) {
-    const predator=nearestEntity(
-      entity,
-      ['wolf'],
-      entity.type==='rabbit'?7:5
-    );
-
-    if(predator) {
-      entity.behavior='fleeing';
-
-      target={
-        x:entity.x+Math.sign(entity.x-predator.x)*5,
-        y:entity.y+Math.sign(entity.y-predator.y)*5
-      };
-
-    } else if(entity.type==='cow' || entity.type==='sheep') {
-      entity.behavior='grazing';
-
-      if(Math.random()<.18) {
-        const ground=tileAt(entity.x,entity.y);
-
-        if(ground && ground.type==='grass') {
-          entity.hunger=0;
-        }
-      }
-
-    } else {
-      entity.behavior='foraging';
-    }
-  }
-
-  if(target) {
-    const step=chooseStepToward(entity,target.x,target.y);
-
-    if(step && beginEntityMove(entity,step.x,step.y)) {
+  function updateSelected() {
+    const box = $('selectedInfo');
+    if (!box) return;
+
+    if (!selected) {
+      box.innerHTML = 'Kliknij jednostkę lub budynek';
       return;
     }
+
+    if (selected.entity) {
+      const e = selected.entity;
+      const traits = window.PixelCreatures ? window.PixelCreatures.describeTraits(e) : '—';
+      box.innerHTML = `
+        <div style="font-size:1.4rem">${e.icon || '👤'} <b>${e.name}</b></div>
+        <div>Typ: ${e.type}</div>
+        <div>HP: ${Math.floor(e.health)}/${e.maxHealth}</div>
+        <div>Wiek: ${e.age || 0}</div>
+        <div>Rola: ${e.role || '—'}</div>
+        <div>Aktywność: ${e.activity || '—'}</div>
+        <div>Traits: ${traits}</div>
+        ${e.kingdom ? `<div>Królestwo: ${kingdoms.find(k => k.id === e.kingdom)?.name || '—'}</div>` : ''}
+      `;
+    } else if (selected.building) {
+      const b = selected.building;
+      box.innerHTML = `
+        <div style="font-size:1.3rem">${b.type === 'castle' ? '🏰' : b.type === 'farm' ? '🌾' : '🏠'} <b>${b.type}</b></div>
+        <div>HP: ${b.health}/${b.maxHealth}</div>
+        ${b.kingdom ? `<div>Królestwo: ${kingdoms.find(k => k.id === b.kingdom)?.name || '—'}</div>` : ''}
+      `;
+    }
   }
 
-  const step=wanderStep(
-    entity,
-    entity.type==='human'?10:8
-  );
-
-  if(step) {
-    beginEntityMove(entity,step.x,step.y);
+  function selectAt(x, y) {
+    const ent = entityAt(x, y);
+    const bld = buildingAt(x, y);
+    if (ent) selected = { entity: ent };
+    else if (bld) selected = { building: bld };
+    else selected = null;
+    updateSelected();
+    render();
   }
-}
 
-function spreadFire() {
+  // ========== SIMULATION ==========
+  function spreadFire() {
+    for (let y = 0; y < mapHeight; y++) {
+      for (let x = 0; x < mapWidth; x++) {
+        const t = map[y][x];
+        if (!t || t.fire <= 0) continue;
 
-  for(let y=0;y<mapHeight;y++) {
-    for(let x=0;x<mapWidth;x++) {
+        t.fire--;
+        if (t.fire <= 0) {
+          if (t.type === 'forest') t.type = 'grass';
+          continue;
+        }
 
-      const tile=tileAt(x,y);
+        // Spread
+        if (Math.random() < 0.08) {
+          const dirs = [[1,0],[-1,0],[0,1],[0,-1]];
+          const [dx, dy] = dirs[rand(0, 3)];
+          const nt = tileAt(x + dx, y + dy);
+          if (nt && ['grass', 'forest'].includes(nt.type) && nt.fire <= 0) {
+            nt.fire = 25 + rand(0, 20);
+          }
+        }
 
-      if(tile.fire<=0) continue;
-
-      tile.fire-=rand(1,3);
-
-      if(
-        tile.type==='forest' &&
-        Math.random()<.12
-      ) {
-        tile.type='grass';
-      }
-
-      if(Math.random()<.04) {
-
-        const nx=x+rand(-1,1);
-        const ny=y+rand(-1,1);
-
-        const neighbour=tileAt(nx,ny);
-
-        if(
-          neighbour &&
-          ['forest','grass'].includes(neighbour.type)
-        ) {
-          neighbour.fire=80;
+        // Damage entities
+        const e = entityAt(x, y);
+        if (e && e.alive && !e.plant) {
+          e.health -= 3;
+          if (e.health <= 0) killEntity(e);
         }
       }
-
-      const entity=entityAt(x,y);
-      if(entity) entity.health-=4;
-
-      const building=buildingAt(x,y);
-      if(building) building.health-=3;
     }
   }
 
-  cleanDead();
-}
+  function simulationStep() {
+    if (paused) return;
 
-function simulationStep() {
-
-  if(paused) return;
-
-  tick++;
-
-  for(let n=0;n<speed;n++) {
-
+    tick++;
     hour++;
-
-    if(hour>=24) {
-
-      hour=0;
+    if (hour >= 24) {
+      hour = 0;
       day++;
-
-      if(day%7===0) {
-
-        const index=SEASONS.indexOf(season);
-
-        season=SEASONS[(index+1)%4];
-
-        if(index===3) year++;
-
-        weather=
-          season==='Zima'
-          ? (Math.random()<.7?'Śnieg':'Pochmurno')
-          : WEATHER[rand(0,WEATHER.length-1)];
+      if (day % 30 === 0) {
+        year++;
+        season = SEASONS[(SEASONS.indexOf(season) + 1) % 4];
       }
-
-      dailyEconomy();
+      // Daily systems
+      if (window.PixelLife && window.PixelLife.daily) {
+        window.PixelLife.daily(getState());
+      }
+      // Weather change
+      if (Math.random() < 0.3) weather = WEATHER[rand(0, WEATHER.length - 1)];
     }
 
-    if(tick%2===0) {
-      entities.forEach(moveEntity);
+    // Fire
+    if (tick % 2 === 0) spreadFire();
+
+    // Life systems
+    if (window.PixelLife && window.PixelLife.step) {
+      window.PixelLife.step(getState());
     }
 
-    if(tick%3===0) {
-      spreadFire();
+    // Global food from farms
+    if (tick % 15 === 0) {
+      const farms = buildings.filter(b => b.type === 'farm').length;
+      food += farms * 0.8;
+      gold += kingdoms.length * 0.15;
     }
+
+    cleanDead();
+
+    if (tick % 8 === 0) updateUI();
   }
 
-  if(tick%10===0) {
-    updateUI();
-  }
+  // ========== INPUT ==========
+  function onPointerDown(e) {
+    const rect = canvas.getBoundingClientRect();
+    const sx = e.clientX - rect.left;
+    const sy = e.clientY - rect.top;
+    lastPointer = { x: sx, y: sy };
 
-  render();
-}
+    if (e.button === 1 || e.button === 2 || spaceDown) {
+      panning = true;
+      return;
+    }
 
-function dailyEconomy() {
-
-  for(const kingdom of kingdoms) {
-
-    const people=entities.filter(
-      e=>
-        e.alive &&
-        e.type==='human' &&
-        e.kingdom===kingdom.id
-    );
-
-    kingdom.population=people.length;
-
-    kingdom.food+=
-      buildings.filter(
-        b=>
-          b.type==='farm' &&
-          b.kingdom===kingdom.id
-      ).length*3-people.length;
-
-    if(kingdom.food<0) {
-
-      for(const person of people) {
-        person.health-=3;
-      }
-
-      happiness=Math.max(20,happiness-2);
-
+    drawing = true;
+    saveHistory();
+    const tile = screenToTile(sx, sy);
+    if (e.shiftKey) {
+      selectAt(tile.x, tile.y);
     } else {
-
-      happiness=Math.min(100,happiness+.2);
+      useTool(tile.x, tile.y);
     }
   }
 
-  gold+=entities.filter(
-    e=>e.alive && e.type==='human'
-  ).length*2;
+  function onPointerMove(e) {
+    const rect = canvas.getBoundingClientRect();
+    const sx = e.clientX - rect.left;
+    const sy = e.clientY - rect.top;
 
-  entities.forEach(entity=>{
-
-    if(entity.alive) {
-      entity.age+=1;
+    if (panning) {
+      camera.x += sx - lastPointer.x;
+      camera.y += sy - lastPointer.y;
+      lastPointer = { x: sx, y: sy };
+      render();
+      return;
     }
 
-    if(
-      entity.type==='tree' &&
-      Math.random()<.025
-    ) {
-
-      const p=findLand(entity.x,entity.y,2);
-
-      if(p) {
-        addEntity('tree',p.x,p.y,{wild:true});
-      }
+    if (drawing) {
+      const tile = screenToTile(sx, sy);
+      useTool(tile.x, tile.y);
     }
-  });
-
-  cleanDead();
-}
-
-
-/* =========================================================
-   OBSŁUGA KAMERY I MYSZY
-   ========================================================= */
-
-function pointerDown(e) {
-
-  const rect=canvas.getBoundingClientRect();
-
-  lastPointer={
-    x:e.clientX-rect.left,
-    y:e.clientY-rect.top
-  };
-
-  if(e.button===2 || e.button===1 || spaceDown) {
-
-    panning=true;
-
-    canvas.setPointerCapture(e.pointerId);
-
-    return;
+    lastPointer = { x: sx, y: sy };
   }
 
-  if(e.button===0) {
-
-    const tile=screenToTile(
-      lastPointer.x,
-      lastPointer.y
-    );
-
-    if(!inside(tile.x,tile.y)) return;
-
-    drawing=true;
-
-    useTool(tile.x,tile.y);
-    selectAt(tile.x,tile.y);
-
-    canvas.setPointerCapture(e.pointerId);
-  }
-}
-
-function pointerMove(e) {
-
-  const rect=canvas.getBoundingClientRect();
-
-  const point={
-    x:e.clientX-rect.left,
-    y:e.clientY-rect.top
-  };
-
-  if(panning) {
-
-    camera.x+=point.x-lastPointer.x;
-    camera.y+=point.y-lastPointer.y;
-
-    lastPointer=point;
-
-    render();
-
-    return;
+  function onPointerUp() {
+    drawing = false;
+    panning = false;
   }
 
-  if(drawing) {
-
-    const tile=screenToTile(
-      point.x,
-      point.y
-    );
-
-    if(
-      inside(tile.x,tile.y) &&
-      (!selected ||
-       selected.x!==tile.x ||
-       selected.y!==tile.y)
-    ) {
-
-      useTool(tile.x,tile.y);
-
-      selected={
-        kind:'tile',
-        x:tile.x,
-        y:tile.y
-      };
-    }
-  }
-
-  lastPointer=point;
-}
-
-function pointerUp() {
-  drawing=false;
-  panning=false;
-}
-
-function zoomAt(delta) {
-
-  const previous=zoom;
-
-  zoom=clamp(
-    zoom+delta,
-    .22,
-    3.2
-  );
-
-  if(previous!==zoom) {
+  function onWheel(e) {
+    e.preventDefault();
+    const delta = e.deltaY > 0 ? 0.9 : 1.1;
+    zoom = clamp(zoom * delta, 0.25, 3.5);
     render();
   }
-}
 
-function centerMap() {
-
-  camera={x:0,y:0};
-  zoom=1;
-
-  render();
-}
-
-
-/* =========================================================
-   ZAPIS I WCZYTYWANIE
-   ========================================================= */
-
-function saveGame() {
-
-  const data={
-    version:12,
-    mapWidth,
-    mapHeight,
-    map,
-    entities,
-    buildings,
-    kingdoms,
-    day,
-    hour,
-    year,
-    season,
-    weather,
-    gold,
-    wood,
-    happiness,
-    worldName,
-    world,
-    zoom
-  };
-
-  try {
-
-    localStorage.setItem(
-      'pixelWorldGodSave',
-      JSON.stringify(data)
-    );
-
-    notify('💾 Świat został zapisany!');
-
-  } catch(error) {
-
-    notify(
-      'Brak miejsca na zapis. Użyj Eksportu.'
-    );
-  }
-}
-
-function loadData(data) {
-
-  if(
-    !data ||
-    !Array.isArray(data.map) ||
-    !Array.isArray(data.entities)
-  ) {
-    throw new Error('Nieprawidłowy zapis');
+  // ========== SAVE / LOAD ==========
+  function saveGame() {
+    const data = {
+      version: 15,
+      worldName, mapWidth, mapHeight,
+      map, entities, buildings, kingdoms, world,
+      gold, wood, food, day, hour, year, season, weather, tick
+    };
+    localStorage.setItem('pixelworld_save', JSON.stringify(data));
+    notify('💾 Świat zapisany!');
   }
 
-  map=data.map;
-
-  mapHeight=map.length;
-  mapWidth=map[0].length;
-
-  entities=data.entities;
-
-  entities.forEach(entity=>{
-    if(entity.type==='tree') return;
-
-    entity.visualX=Number.isFinite(entity.visualX)
-      ? entity.visualX : entity.x;
-
-    entity.visualY=Number.isFinite(entity.visualY)
-      ? entity.visualY : entity.y;
-
-    entity.moveFromX=Number.isFinite(entity.moveFromX)
-      ? entity.moveFromX : entity.x;
-
-    entity.moveFromY=Number.isFinite(entity.moveFromY)
-      ? entity.moveFromY : entity.y;
-
-    entity.moveToX=Number.isFinite(entity.moveToX)
-      ? entity.moveToX : entity.x;
-
-    entity.moveToY=Number.isFinite(entity.moveToY)
-      ? entity.moveToY : entity.y;
-
-    entity.moveProgress=Number.isFinite(entity.moveProgress)
-      ? entity.moveProgress : 1;
-
-    entity.moveDuration=entity.moveDuration||550;
-    entity.behavior=entity.behavior||'wander';
-
-    entity.homeX=Number.isFinite(entity.homeX)
-      ? entity.homeX : entity.x;
-
-    entity.homeY=Number.isFinite(entity.homeY)
-      ? entity.homeY : entity.y;
-  });
-
-  buildings=data.buildings||[];
-  kingdoms=data.kingdoms||[];
-
-  day=data.day||1;
-  hour=data.hour||0;
-  year=data.year||1;
-
-  season=data.season||'Lato';
-  weather=data.weather||'Słonecznie';
-
-  gold=data.gold||0;
-  wood=data.wood||0;
-  happiness=data.happiness||100;
-
-  worldName=data.worldName||'Nowy Świat';
-  world=data.world||{};
-
-  zoom=data.zoom||1;
-  camera={x:0,y:0};
-
-  paused=false;
-
-  updateUI();
-  render();
-}
-
-function loadGame() {
-
-  const raw=localStorage.getItem(
-    'pixelWorldGodSave'
-  );
-
-  if(!raw) {
-    notify('Nie znaleziono zapisu.');
-    return false;
-  }
-
-  try {
-
-    loadData(JSON.parse(raw));
-
-    notify('📂 Wczytano świat!');
-
-    return true;
-
-  } catch(error) {
-
-    notify('Nie udało się wczytać zapisu.');
-
-    return false;
-  }
-}
-
-function exportGame() {
-
-  const data={
-    version:12,
-    mapWidth,
-    mapHeight,
-    map,
-    entities,
-    buildings,
-    kingdoms,
-    day,
-    hour,
-    year,
-    season,
-    weather,
-    gold,
-    wood,
-    happiness,
-    worldName,
-    world,
-    zoom
-  };
-
-  const blob=new Blob(
-    [JSON.stringify(data)],
-    {type:'application/json'}
-  );
-
-  const url=URL.createObjectURL(blob);
-  const link=document.createElement('a');
-
-  link.href=url;
-
-  link.download=
-    'pixel-world-'+
-    worldName.toLowerCase().replace(
-      /[^a-z0-9ąćęłńóśźż]+/gi,
-      '-'
-    )+
-    '.json';
-
-  link.click();
-
-  URL.revokeObjectURL(url);
-
-  notify('Eksport świata gotowy.');
-}
-
-function importFile(file) {
-
-  if(!file) return;
-
-  const reader=new FileReader();
-
-  reader.onload=()=>{
-
+  function loadGame() {
+    const raw = localStorage.getItem('pixelworld_save');
+    if (!raw) {
+      notify('Brak zapisu');
+      return;
+    }
     try {
-
-      loadData(JSON.parse(reader.result));
-
-      saveGame();
-
-      notify('Zaimportowano świat!');
-
-    } catch(error) {
-
-      notify(
-        'Plik nie jest prawidłowym zapisem Pixel World.'
-      );
+      const data = JSON.parse(raw);
+      worldName = data.worldName || worldName;
+      mapWidth = data.mapWidth;
+      mapHeight = data.mapHeight;
+      map = data.map;
+      entities = data.entities || [];
+      buildings = data.buildings || [];
+      kingdoms = data.kingdoms || [];
+      world = data.world || { wars: [] };
+      gold = data.gold ?? 1000;
+      wood = data.wood ?? 250;
+      food = data.food ?? 40;
+      day = data.day || 1;
+      hour = data.hour || 8;
+      year = data.year || 1;
+      season = data.season || 'Lato';
+      weather = data.weather || 'Słonecznie';
+      tick = data.tick || 0;
+      selected = null;
+      updateUI();
+      render();
+      notify('📂 Świat wczytany!');
+      $('welcome')?.classList.add('hidden');
+    } catch (e) {
+      console.error(e);
+      notify('Błąd wczytywania');
     }
-  };
-
-  reader.readAsText(file);
-}
-
-
-/* =========================================================
-   TWORZENIE NOWEGO ŚWIATA
-   ========================================================= */
-
-function startNewWorld() {
-
-  worldName=
-    $('newWorldName').value.trim() ||
-    'Nowy Świat';
-
-  const size=Number(
-    $('worldSize').value||300
-  );
-
-  generateWorld(
-    size,
-    Math.round(size*.714)
-  );
-
-  $('welcome').classList.add('hidden');
-
-  $('worldName').textContent=worldName;
-
-  updateUI();
-}
-
-
-/* =========================================================
-   PODŁĄCZENIE INTERFEJSU
-   ========================================================= */
-
-setupWorldSizes();
-
-document.querySelectorAll('[data-tool]').forEach(button=>{
-
-  button.addEventListener('click',()=>{
-    setTool(button.dataset.tool);
-  });
-});
-
-$('brushSize').addEventListener('input',e=>{
-
-  brush=Number(e.target.value);
-
-  $('brushValue').textContent=brush;
-});
-
-$('randomWorld').addEventListener('click',()=>{
-
-  if(!confirm(
-    'Wygenerować nowy świat? Niezapisane zmiany zostaną utracone.'
-  )) return;
-
-  worldName='Nowy Świat';
-
-  const size=Number($('worldSize').value||300);
-
-  generateWorld(
-    size,
-    Math.round(size*.714)
-  );
-
-  notify('Nowy świat został stworzony!');
-});
-
-canvas.addEventListener('pointerdown',pointerDown);
-canvas.addEventListener('pointermove',pointerMove);
-canvas.addEventListener('pointerup',pointerUp);
-canvas.addEventListener('pointercancel',pointerUp);
-
-canvas.addEventListener(
-  'contextmenu',
-  e=>e.preventDefault()
-);
-
-canvas.addEventListener(
-  'wheel',
-  e=>{
-    e.preventDefault();
-    zoomAt(e.deltaY<0?.12:-.12);
-  },
-  {passive:false}
-);
-
-window.addEventListener('keydown',e=>{
-
-  if(e.code==='Space') {
-    spaceDown=true;
-    e.preventDefault();
   }
 
-  if(e.ctrlKey && e.key.toLowerCase()==='z') {
-    e.preventDefault();
-    undo();
+  function exportGame() {
+    const data = {
+      version: 15, worldName, mapWidth, mapHeight,
+      map, entities, buildings, kingdoms, world,
+      gold, wood, food, day, hour, year, season, weather, tick
+    };
+    const blob = new Blob([JSON.stringify(data)], { type: 'application/json' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = (worldName || 'pixelworld') + '.json';
+    a.click();
+    notify('⬇ Eksport gotowy');
   }
 
-  if(e.ctrlKey && e.key.toLowerCase()==='y') {
-    e.preventDefault();
-    redo();
+  // ========== INIT ==========
+  function bindUI() {
+    // Tools
+    document.querySelectorAll('.tool').forEach(btn => {
+      btn.addEventListener('click', () => setTool(btn.dataset.tool));
+    });
+
+    const brushInput = $('brushSize');
+    if (brushInput) {
+      brushInput.addEventListener('input', () => {
+        brush = parseInt(brushInput.value, 10);
+        if ($('brushValue')) $('brushValue').textContent = brush;
+      });
+    }
+
+    $('randomWorld')?.addEventListener('click', () => {
+      const size = parseInt($('worldSize')?.value || '300', 10);
+      generateWorld(size);
+    });
+
+    $('pauseBtn')?.addEventListener('click', () => {
+      paused = !paused;
+      $('pauseBtn').textContent = paused ? '▶' : 'Ⅱ';
+    });
+
+    $('speedBtn')?.addEventListener('click', () => {
+      speed = speed === 1 ? 2 : speed === 2 ? 4 : speed === 4 ? 8 : 1;
+      $('speedBtn').textContent = '▶ x' + speed;
+    });
+
+    $('stepBtn')?.addEventListener('click', () => {
+      const wasPaused = paused;
+      paused = false;
+      simulationStep();
+      paused = wasPaused;
+      render();
+      updateUI();
+    });
+
+    $('undoBtn')?.addEventListener('click', undo);
+    $('redoBtn')?.addEventListener('click', redo);
+    $('saveBtn')?.addEventListener('click', saveGame);
+    $('loadBtn')?.addEventListener('click', loadGame);
+    $('exportBtn')?.addEventListener('click', exportGame);
+
+    $('createWorldBtn')?.addEventListener('click', () => {
+      worldName = $('newWorldName')?.value || 'Nowy Świat';
+      const size = parseInt($('worldSize')?.value || '300', 10);
+      generateWorld(size);
+      $('welcome')?.classList.add('hidden');
+    });
+
+    $('continueBtn')?.addEventListener('click', () => {
+      loadGame();
+    });
+
+    $('settingsBtn')?.addEventListener('click', () => {
+      $('settingsModal')?.classList.remove('hidden');
+    });
+    $('closeSettings')?.addEventListener('click', () => {
+      $('settingsModal')?.classList.add('hidden');
+    });
+    $('applySettings')?.addEventListener('click', () => {
+      speed = parseInt($('simSpeed')?.value || '1', 10);
+      showGrid = $('showGrid')?.value === 'true';
+      $('settingsModal')?.classList.add('hidden');
+      notify('Ustawienia zapisane');
+    });
+
+    // Canvas events
+    canvas.addEventListener('pointerdown', onPointerDown);
+    window.addEventListener('pointermove', onPointerMove);
+    window.addEventListener('pointerup', onPointerUp);
+    canvas.addEventListener('wheel', onWheel, { passive: false });
+    canvas.addEventListener('contextmenu', e => e.preventDefault());
+
+    window.addEventListener('keydown', e => {
+      if (e.code === 'Space') spaceDown = true;
+      if (e.code === 'KeyZ' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); undo(); }
+      if (e.code === 'KeyY' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); redo(); }
+    });
+    window.addEventListener('keyup', e => {
+      if (e.code === 'Space') spaceDown = false;
+    });
+
+    window.addEventListener('resize', resize);
   }
-});
 
-window.addEventListener('keyup',e=>{
-
-  if(e.code==='Space') {
-    spaceDown=false;
+  function loop(ts) {
+    animationFrame++;
+    for (let i = 0; i < speed; i++) {
+      simulationStep();
+    }
+    render();
+    requestAnimationFrame(loop);
   }
-});
 
-$('zoomIn').onclick=()=>zoomAt(.18);
-$('zoomOut').onclick=()=>zoomAt(-.18);
-$('centerMap').onclick=centerMap;
+  function init() {
+    bindUI();
+    resize();
 
-$('pauseBtn').onclick=()=>{
+    // Setup world size select if empty
+    const sel = $('worldSize');
+    if (sel && sel.options.length < 4) {
+      sel.innerHTML = `
+        <option value="180">Mały · 180 × 130</option>
+        <option value="300" selected>Średni · 300 × 220</option>
+        <option value="500">Duży · 500 × 360</option>
+        <option value="700">Ogromny · 700 × 500</option>
+      `;
+    }
 
-  paused=!paused;
-
-  $('pauseBtn').textContent=
-    paused?'▶':'Ⅱ';
-
-  updateUI();
-};
-
-$('speedBtn').onclick=()=>{
-
-  speed=
-    speed===1 ? 2 :
-    speed===2 ? 4 :
-    speed===4 ? 8 : 1;
-
-  $('speedBtn').textContent='▶ x'+speed;
-};
-
-$('stepBtn').onclick=()=>{
-
-  const wasPaused=paused;
-
-  paused=false;
-
-  simulationStep();
-
-  paused=wasPaused;
-
-  updateUI();
-};
-
-$('undoBtn').onclick=undo;
-$('redoBtn').onclick=redo;
-
-$('saveBtn').onclick=saveGame;
-$('loadBtn').onclick=loadGame;
-$('exportBtn').onclick=exportGame;
-
-$('createWorldBtn').onclick=startNewWorld;
-
-$('continueBtn').onclick=()=>{
-
-  if(loadGame()) {
-    $('welcome').classList.add('hidden');
+    // Start with empty / welcome
+    emptyWorld(300, 220);
+    updateUI();
+    requestAnimationFrame(loop);
   }
-};
 
-$('settingsBtn').onclick=()=>{
-  $('settingsModal').classList.remove('hidden');
-};
-
-$('closeSettings').onclick=()=>{
-  $('settingsModal').classList.add('hidden');
-};
-
-$('applySettings').onclick=()=>{
-
-  speed=Number($('simSpeed').value);
-
-  $('speedBtn').textContent='▶ x'+speed;
-
-  showGrid=$('showGrid').value==='true';
-
-  $('settingsModal').classList.add('hidden');
-
-  render();
-
-  notify('Ustawienia zastosowane.');
-};
-
-$('importFile').addEventListener(
-  'change',
-  e=>importFile(e.target.files[0])
-);
-
-$('loadBtn').addEventListener(
-  'contextmenu',
-  e=>{
-    e.preventDefault();
-    $('importFile').click();
+  // Start
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', init);
+  } else {
+    init();
   }
-);
-
-window.addEventListener('resize',resize);
-
-
-/* =========================================================
-   START SILNIKA
-   ========================================================= */
-
-generateWorld(mapWidth,mapHeight);
-
-resize();
-
-setInterval(simulationStep,1000);
-
-let previousAnimationTime=0;
-
-function animate(now=0) {
-  const delta=previousAnimationTime ? now-previousAnimationTime : 16;
-  previousAnimationTime=now;
-
-  animationFrame++;
-  updateVisualMovement(delta);
-
-  // Świat rysujemy w każdej klatce, a minimapę rzadziej,
-  // żeby duże mapy nie obciążały niepotrzebnie przeglądarki.
-  drawWorld();
-  if(animationFrame%6===0) drawMiniMap();
-
-  requestAnimationFrame(animate);
-}
-
-requestAnimationFrame(animate);
-
 })();
